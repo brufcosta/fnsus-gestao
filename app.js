@@ -223,34 +223,56 @@ async function telaTrocaSenha(obrigatoria) {
 }
 
 // ---------- estrutura ----------
+const IC = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICONES_MENU = {
+  painel: IC('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
+  pautas: IC('<path d="M9 5h10M9 12h10M9 19h10"/><path d="m3 5 1.5 1.5L7 4M3 12l1.5 1.5L7 11M3 19l1.5 1.5L7 18"/>'),
+  reuniao: IC('<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-3.5 2.7-6 6-6s6 2.5 6 6M14 15c3.5-.6 7 1.4 7 5"/>'),
+  tarefas: IC('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 3v3h6V3M8 12l2.5 2.5L16 9"/>'),
+  agenda: IC('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+  rh: IC('<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="11" r="2.5"/><path d="M5 17c.6-2 2.1-3 4-3s3.4 1 4 3M15 10h3M15 14h3"/>'),
+  pessoas: IC('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+  sobreaviso: IC('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/>'),
+  escalas: IC('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M9 9v12M15 9v12M3 15h18"/>'),
+  ferias: IC('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  alertas: IC('<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17h.01"/>'),
+  usuarios: IC('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'),
+  unidades: IC('<path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-5h6v5"/>'),
+  importar: IC('<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>'),
+  auditoria: IC('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
+};
 const MENU = () => [
   ['Acompanhamento'],
-  ['#/painel', 'Painel'],
-  ['#/pautas', 'Pautas da Diretoria'],
-  ...(ehGestor() ? [['#/reuniao', 'Reunião de Gestão']] : []),
-  ['#/tarefas', 'Tarefas e ações'],
-  ['#/agenda', 'Agenda institucional'],
+  ['#/painel', 'Painel', 'painel'],
+  ['#/pautas', 'Pautas da Diretoria', 'pautas'],
+  ...(ehGestor() ? [['#/reuniao', 'Reunião de Gestão', 'reuniao']] : []),
+  ['#/tarefas', 'Tarefas e ações', 'tarefas'],
+  ['#/agenda', 'Agenda institucional', 'agenda'],
   ['Pessoas'],
-  ['#/rh', S.me.perfil === 'profissional' ? 'Meus dados' : 'Recursos humanos'],
-  ...(ehGestor() ? [['#/pessoas', 'Gestão de pessoas']] : []),
-  ['#/sobreaviso', 'Sobreaviso (quinzenas)'],
-  ['#/escalas', 'Escala diária / recesso'],
-  ['#/ferias', 'Férias e afastamentos'],
+  ['#/rh', S.me.perfil === 'profissional' ? 'Meus dados' : 'Recursos humanos', 'rh'],
+  ...(ehGestor() ? [['#/pessoas', 'Gestão de pessoas', 'pessoas']] : []),
+  ['#/sobreaviso', 'Sobreaviso (quinzenas)', 'sobreaviso'],
+  ['#/escalas', 'Escala diária / recesso', 'escalas'],
+  ['#/ferias', 'Férias e afastamentos', 'ferias'],
   ['Operações'],
-  ['#/alertas', 'Alerta de desastres'],
-  ...(ehGestor() ? [['Administração'], ['#/usuarios', 'Usuários e acessos']] : []),
-  ...(S.me.perfil === 'admin' ? [['#/unidades', 'Núcleos, bases e feriados']] : []),
-  ...(ehGlobal() ? [['#/importar', 'Importar planilhas'], ['#/auditoria', 'Auditoria']] : []),
+  ['#/alertas', 'Alerta de desastres', 'alertas'],
+  ...(ehGestor() ? [['Administração'], ['#/usuarios', 'Usuários e acessos', 'usuarios']] : []),
+  ...(S.me.perfil === 'admin' ? [['#/unidades', 'Núcleos, bases e feriados', 'unidades']] : []),
+  ...(ehGlobal() ? [['#/importar', 'Importar planilhas', 'importar'], ['#/auditoria', 'Auditoria', 'auditoria']] : []),
 ];
 function moldura() {
+  const iniciais = (S.me.nome || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
   $('#app').innerHTML = `<div class="layout"><aside class="lateral">
-    <div class="marca">FN<span>-SUS</span><small>Sistema Gerencial</small></div>
-    <nav>${MENU().map((m) => (m.length === 1 ? `<div class="grupo">${m[0]}</div>` : `<a href="${m[0]}">${esc(m[1])}</a>`)).join('')}</nav>
-    <div class="usuario"><b>${esc(S.me.nome)}</b>${esc(ROTULOS.perfil[S.me.perfil])}${S.me.unidade_nome ? ' · ' + esc(S.me.unidade_nome) : ''}
-      <div class="acoes"><button class="link" data-senha>Alterar senha</button><button class="link" data-sair>Sair</button></div></div>
+    <div class="marca"><span class="logo">FN</span><div>FN<span>-SUS</span><small>Sistema Gerencial</small></div>
+      <button class="menu-btn" data-menu aria-label="Abrir menu">${IC('<path d="M4 7h16M4 12h16M4 17h16"/>')}</button></div>
+    <nav>${MENU().map((m) => (m.length === 1 ? `<div class="grupo">${m[0]}</div>` : `<a href="${m[0]}">${ICONES_MENU[m[2]] || ''}<span>${esc(m[1])}</span></a>`)).join('')}</nav>
+    <div class="usuario"><span class="avatar">${esc(iniciais)}</span><div><b>${esc(S.me.nome)}</b>${esc(ROTULOS.perfil[S.me.perfil])}${S.me.unidade_nome ? ' · ' + esc(S.me.unidade_nome) : ''}
+      <div class="acoes"><button class="link" data-senha>Alterar senha</button><button class="link" data-sair>Sair</button></div></div></div>
   </aside><main id="conteudo"></main></div>`;
   $('[data-sair]').onclick = tentar(async () => { await D.sair(); S.me = null; history.replaceState(null, '', location.pathname); telaLogin(); });
   $('[data-senha]').onclick = () => telaTrocaSenha(false);
+  $('[data-menu]').onclick = () => $('.lateral').classList.toggle('aberto');
+  $$('.lateral nav a').forEach((a) => a.addEventListener('click', () => $('.lateral').classList.remove('aberto')));
 }
 
 const ROTAS = [
@@ -319,43 +341,184 @@ async function usuariosAtribuiveis() {
 }
 
 // ---------- painel ----------
+const addDias = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const DIAS_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+// Cores dos gráficos: série principal e paleta de composição (ordem fixa por situação)
+const COR = { serie: '#257de0', em_andamento: '#257de0', pendente: '#f47230', concluido: '#00b894', cancelado: '#9aa5b1',
+  a_fazer: '#f47230', bloqueada: '#dc3c3d', concluida: '#00b894', cancelada: '#9aa5b1' };
+const ICONE = {
+  alerta: '<svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17h.01"/></svg>',
+  relogio: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  pessoa: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
+  escudo: '<svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/></svg>',
+  ok: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>',
+  cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+};
+
 async function telaPainel(c) {
   const un = ehGlobal() ? qs().get('unidade_id') : '';
-  const [d, x] = await Promise.all([D.painel(un), D.painelExtra(un).catch(() => null)]);
-  const st = Object.fromEntries(d.tarefas.map((x) => [x.status, x.n]));
-  const abertas = (st.a_fazer || 0) + (st.em_andamento || 0) + (st.bloqueada || 0);
-  c.innerHTML = `<div class="topo"><div><h1>Painel de acompanhamento</h1><p class="sub">${esc(d.escopo)} · ${dataBR(d.data)}</p></div>
+  const hoje = hojeISO(), fim14 = addDias(hoje, 13), fim30 = addDias(hoje, 29);
+  const [d, x, g, profs, quadro] = await Promise.all([
+    D.painel(un), D.painelExtra(un).catch(() => null), D.painelGraficos(un, hoje, fim30),
+    ehGlobal() ? D.profissionais().catch(() => []) : Promise.resolve([]),
+    ehGlobal() && !un ? D.quadro().catch(() => []) : Promise.resolve([]),
+  ]);
+  const st = Object.fromEntries(d.tarefas.map((t) => [t.status, t.n]));
+  const totTarefas = Object.values(st).reduce((a, b) => a + b, 0);
+
+  // --- presença nos próximos 14 dias ---
+  const feriado = Object.fromEntries(g.feriados.map((f) => [f.data, f.descricao]));
+  const minUtil = un ? 0 : Number(g.params.cobertura_dia_util) || 0, minFds = un ? 0 : Number(g.params.cobertura_fim_semana) || 0;
+  const dias = [];
+  for (let i = 0; i < 14; i++) {
+    const iso = addDias(hoje, i), dow = new Date(iso + 'T12:00:00Z').getUTCDay();
+    const doDia = g.escalas.filter((e) => e.data === iso);
+    const pres = new Set(doDia.filter((e) => D.presentes.includes(e.turno)).map((e) => e.profissional_id)).size;
+    const rec = new Set(doDia.filter((e) => e.turno === 'R').map((e) => e.profissional_id)).size;
+    const fds = dow % 6 === 0 || !!feriado[iso], min = fds ? minFds : minUtil;
+    const baixo = !!doDia.length && min > 0 && pres < min;
+    dias.push({ rotulo: iso.slice(8, 10) + '/' + iso.slice(5, 7), sub: i === 0 ? 'hoje' : DIAS_SEM[dow], valor: pres, minimo: doDia.length ? min : 0, fds, destaque: baixo,
+      dica: `${DIAS_SEM[dow]} ${dataBR(iso)}${feriado[iso] ? ' · ' + feriado[iso] : ''}: ${pres} presente(s)${rec ? ` · ${rec} em recesso` : ''}${min ? ` · mínimo ${min}` : ''}${baixo ? ' · ABAIXO DO MÍNIMO' : ''}${doDia.length ? '' : ' · sem escala lançada'}` });
+  }
+  const diasBaixos = dias.filter((x) => x.destaque);
+  const temEscala = g.escalas.length > 0;
+
+  // --- pautas ---
+  const ativas = g.pautas.filter((p) => !['concluido', 'cancelado'].includes(p.situacao));
+  const semFocal = ativas.filter((p) => !p.pontos_focais).length;
+  const atrasadas = ativas.filter((p) => p.atrasada).length;
+  const semana = ativas.filter((p) => !p.atrasada && p.dias_prazo != null && p.dias_prazo <= 7).length;
+  const comPrazo = ativas.filter((p) => p.prazo).length;
+  const porUn = {};
+  ativas.forEach((p) => { (porUn[p.unidade_id] ||= { rotulo: p.unidade_sigla || p.unidade_nome, nome: p.unidade_nome, valor: 0, id: p.unidade_id }).valor++; });
+  const pautasUn = Object.values(porUn).sort((a, b) => b.valor - a.valor)
+    .map((u) => ({ ...u, href: `#/pautas?unidade_id=${u.id}`, dica: `${u.nome}: ${u.valor} pauta(s) ativa(s)` }));
+  const sitP = ['em_andamento', 'pendente', 'concluido', 'cancelado'].map((k) => ({ rotulo: ROTULOS.pautaSituacao[k], valor: g.pautas.filter((p) => p.situacao === k).length, cor: COR[k] }));
+
+  // --- sobreaviso: próximas quinzenas ---
+  const quinz = g.periodos.map((p) => {
+    const v = g.vagas.filter((x) => x.periodo_id === p.id);
+    const cheias = v.filter((x) => x.profissional_id).length;
+    return { p, total: v.length, cheias, abertas: v.length - cheias, conflitos: v.filter((x) => x.conflito_ferias).length };
+  }).filter((q) => q.total);
+  const vagasAbertas = quinz.reduce((a, q) => a + q.abertas, 0), conflitos = quinz.reduce((a, q) => a + q.conflitos, 0);
+  const q1 = quinz[0];
+
+  // --- quadro de pessoal (Direção, visão geral) ---
+  const ocup = profs.filter((p) => !['desligado', 'vaga'].includes(p.situacao) && p.unidade_tipo !== 'base_regional');
+  const linhasQ = quadro.filter((q) => q.proposta).map((q) => {
+    const atual = ocup.filter((p) => p.nucleo === q.nucleo).length;
+    const u = S.unidades.find((x) => norm(x.nome) === norm(q.nucleo));
+    return { rotulo: u?.sigla || q.nucleo, valor: atual, meta: q.proposta, texto: `${atual} / ${q.proposta}`,
+      classe: atual < q.proposta ? '' : 'cheio', dica: `${q.nucleo}: ${atual} atuais de ${q.proposta} propostos${atual < q.proposta ? ` · faltam ${q.proposta - atual}` : ''}` };
+  }).sort((a, b) => (b.meta - b.valor) - (a.meta - a.valor));
+  const totAtual = linhasQ.reduce((a, l) => a + l.valor, 0), totProp = linhasQ.reduce((a, l) => a + l.meta, 0);
+  const pendRH = profs.filter((p) => p.situacao !== 'desligado' && conferencia(p).length).length;
+
+  // --- férias nos próximos 30 dias ---
+  const fer = g.ferias.slice(0, 10).map((f) => ({ rotulo: f.profissional_nome, sub: f.unidade_sigla || '', ini: f.data_inicio < hoje ? hoje : f.data_inicio, fim: f.data_fim > fim30 ? fim30 : f.data_fim,
+    classe: f.status === 'solicitada' ? 'pend' : '', href: `#/ferias?status=${f.status}`,
+    dica: `${f.profissional_nome} (${f.unidade_sigla || ''}): ${dataBR(f.data_inicio)} a ${dataBR(f.data_fim)} · ${f.status === 'solicitada' ? 'aguardando análise' : 'aprovada'}${f.substituto ? ' · substituto: ' + f.substituto : ''}` }));
+
+  // --- o que precisa de atenção ---
+  const al = [];
+  const add = (n, txt, href, nivel = 'serio', icone = 'alerta') => n && al.push({ n, txt, href, nivel, icone });
+  add(atrasadas, atrasadas === 1 ? 'pauta atrasada' : 'pautas atrasadas', '#/pautas?alerta=atrasada', 'critico', 'relogio');
+  add(d.tarefas_atrasadas, d.tarefas_atrasadas === 1 ? 'tarefa atrasada' : 'tarefas atrasadas', '#/tarefas?atrasadas=1', 'critico', 'relogio');
+  add(diasBaixos.length, diasBaixos.length === 1 ? 'dia abaixo da cobertura mínima (14 dias)' : 'dias abaixo da cobertura mínima (14 dias)', '#/escalas', 'critico');
+  add(semFocal, semFocal === 1 ? 'pauta sem ponto focal' : 'pautas sem ponto focal', '#/pautas?alerta=sem_focal', 'serio', 'pessoa');
+  add(vagasAbertas, vagasAbertas === 1 ? 'vaga de sobreaviso em aberto' : 'vagas de sobreaviso em aberto', '#/sobreaviso', 'serio', 'escudo');
+  add(conflitos, conflitos === 1 ? 'pessoa escalada no sobreaviso durante as férias' : 'pessoas escaladas no sobreaviso durante as férias', '#/sobreaviso', 'serio', 'escudo');
+  add(semana, semana === 1 ? 'pauta vence em 7 dias' : 'pautas vencem em 7 dias', '#/pautas?alerta=semana', 'aviso', 'relogio');
+  if (ehGestor()) add(d.ferias_pendentes, d.ferias_pendentes === 1 ? 'pedido de férias aguardando análise' : 'pedidos de férias aguardando análise', '#/ferias?status=solicitada', 'aviso', 'cal');
+  add(st.bloqueada, st.bloqueada === 1 ? 'tarefa bloqueada' : 'tarefas bloqueadas', '#/tarefas?status=bloqueada', 'aviso');
+  add(pendRH, pendRH === 1 ? 'cadastro de RH com pendência' : 'cadastros de RH com pendência', '#/rh?conferir=1', 'info', 'pessoa');
+  const NIVEL = { critico: 'Crítico', serio: 'Importante', aviso: 'Atenção', info: 'Conferir' };
+
+  const pctFocal = ativas.length ? Math.round(((ativas.length - semFocal) / ativas.length) * 100) : 0;
+  const hora = new Date().getHours();
+  const saud = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
+  const primeiro = (S.me.nome || '').split(' ')[0];
+
+  c.innerHTML = `<div class="topo"><div><p class="sobre">${saud}${primeiro ? ', ' + esc(primeiro) : ''}</p><h1>${ehGlobal() && !un ? 'Painel da Direção' : 'Painel da unidade'}</h1>
+    <p class="sub">${esc(d.escopo)} · ${DIAS_SEM[new Date().getDay()]}, ${dataBR(hoje)}</p></div>
     <div class="filtros">${filtroUnidadeHTML(un)}</div></div>
-  <div class="grade kpi">
-    <div class="cartao"><div class="valor">${abertas}</div><div class="rotulo">Tarefas/ações em aberto</div></div>
-    <div class="cartao"><div class="valor">${st.em_andamento || 0}</div><div class="rotulo">Em andamento</div></div>
-    <div class="cartao ${d.tarefas_atrasadas ? 'alerta' : ''}"><div class="valor">${d.tarefas_atrasadas}</div><div class="rotulo">Atrasadas</div></div>
-    <div class="cartao ${st.bloqueada ? 'alerta' : ''}"><div class="valor">${st.bloqueada || 0}</div><div class="rotulo">Bloqueadas</div></div>
-    <div class="cartao"><div class="valor">${st.concluida || 0}</div><div class="rotulo">Concluídas</div></div>
-    <div class="cartao"><div class="valor">${d.profissionais_ativos}</div><div class="rotulo">Profissionais ativos</div></div>
-    <div class="cartao"><div class="valor">${d.escalados_hoje}</div><div class="rotulo">Escalados hoje</div></div>
-    <div class="cartao"><div class="valor">${d.de_ferias_hoje}</div><div class="rotulo">Em férias/afastados hoje</div></div>
-    ${ehGestor() ? `<div class="cartao ${d.ferias_pendentes ? 'alerta' : ''}"><div class="valor">${d.ferias_pendentes}</div><div class="rotulo"><a href="#/ferias?status=solicitada">Férias aguardando análise</a></div></div>` : ''}
-    ${x ? `<div class="cartao"><div class="valor">${x.pautas_ativas}</div><div class="rotulo"><a href="#/pautas">Pautas da Diretoria ativas</a></div></div>
-    <div class="cartao ${x.pautas_atrasadas ? 'alerta' : ''}"><div class="valor">${x.pautas_atrasadas}</div><div class="rotulo"><a href="#/pautas?alerta=atrasada">Pautas atrasadas</a></div></div>
-    <div class="cartao"><div class="valor">${x.agenda_mes}</div><div class="rotulo"><a href="#/agenda">Ações da agenda neste mês</a></div></div>
-    ${x.sobreaviso_codigo ? `<div class="cartao ${x.sobreaviso_abertas ? 'alerta' : ''}"><div class="valor">${x.sobreaviso_abertas}</div><div class="rotulo"><a href="#/sobreaviso">Vagas de sobreaviso em aberto — ${esc(x.sobreaviso_codigo)}</a></div></div>` : ''}` : ''}
+
+  <section class="atencao">
+    <h2>O que precisa de atenção</h2>
+    ${al.length ? `<div class="alertas">${al.map((a) => `<a class="alerta-item ${a.nivel}" href="${a.href}"><span class="ic">${ICONE[a.icone]}</span>
+      <span><b>${a.n}</b> ${esc(a.txt)}<small>${NIVEL[a.nivel]}</small></span></a>`).join('')}</div>`
+      : `<div class="tudo-ok"><span class="ic">${ICONE.ok}</span> Tudo em dia: nenhuma pendência crítica no momento.</div>`}
+  </section>
+
+  <div class="herois">
+    <a class="heroi" href="#/rh"><span class="d-rot">Equipe</span><span class="d-num">${d.profissionais_ativos}</span>
+      <span class="d-sub">profissionais ativos</span>
+      <span class="d-rodape"><b>${dias[0].valor}</b> presentes hoje · <b>${d.de_ferias_hoje}</b> de férias/afastados</span></a>
+    <a class="heroi" href="#/pautas"><span class="d-rot">Pautas da Diretoria</span><span class="d-num">${ativas.length}</span>
+      <span class="d-sub">pautas em acompanhamento</span>
+      ${G.medidor(ativas.length - semFocal, ativas.length, { dica: `${ativas.length - semFocal} de ${ativas.length} com ponto focal` })}
+      <span class="d-rodape"><b>${pctFocal}%</b> com ponto focal · <b>${comPrazo}</b> com prazo definido</span></a>
+    ${q1 ? `<a class="heroi" href="#/sobreaviso"><span class="d-rot">Sobreaviso · ${esc(q1.p.codigo)}</span><span class="d-num">${q1.cheias}<small>/${q1.total}</small></span>
+      <span class="d-sub">vagas preenchidas (${dataBR(q1.p.inicio).slice(0, 5)} a ${dataBR(q1.p.fim).slice(0, 5)})</span>
+      ${G.medidor(q1.cheias, q1.total, { classe: q1.abertas ? 'g-atencao' : 'g-bom', dica: `${q1.cheias} de ${q1.total} vagas preenchidas` })}
+      <span class="d-rodape">${q1.abertas ? `<b>${q1.abertas}</b> vaga(s) em aberto` : 'Todas as vagas preenchidas'}</span></a>` : ''}
+    ${totProp ? `<a class="heroi" href="#/pessoas"><span class="d-rot">Quadro do Gabinete</span><span class="d-num">${totAtual}<small>/${totProp}</small></span>
+      <span class="d-sub">atuais × quadro proposto</span>
+      ${G.medidor(totAtual, totProp, { dica: `${totAtual} de ${totProp} propostos` })}
+      <span class="d-rodape">${totProp > totAtual ? `Déficit de <b>${totProp - totAtual}</b> profissionais` : 'Quadro completo'}</span></a>`
+    : `<a class="heroi" href="#/agenda"><span class="d-rot">Agenda institucional</span><span class="d-num">${x ? x.agenda_mes : 0}</span>
+      <span class="d-sub">ações neste mês</span><span class="d-rodape">Missões, eventos e cursos</span></a>`}
   </div>
-  ${d.por_unidade ? `<div class="cartao"><h2>Situação por núcleo e base regional</h2><div class="tabela-wrap"><table>
-    <thead><tr><th>Unidade</th><th>Tipo</th><th>Profissionais</th><th>Em aberto</th><th>Atrasadas</th><th>Concluídas</th><th>Progresso médio</th><th>Última atualização</th></tr></thead>
-    <tbody>${d.por_unidade.map((u) => `<tr class="clicavel" data-ir="#/tarefas?unidade_id=${u.id}">
-      <td><b>${esc(u.sigla || '')}</b> ${esc(u.nome)}</td><td>${etq(u.tipo, ROTULOS.tipoUnidade[u.tipo])}</td><td>${u.profissionais}</td>
-      <td>${u.abertas}</td><td>${u.atrasadas ? etq('atraso', u.atrasadas) : 0}</td><td>${u.concluidas}</td>
-      <td>${u.progresso_medio == null ? '—' : barra(u.progresso_medio)}</td><td>${u.ultima_atualizacao ? dataHoraBR(u.ultima_atualizacao) : '<span class="sub">sem registros</span>'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
-  <div class="grade duas">
-    <div class="cartao"><h2>Prioridades e atrasos</h2>${d.tarefas_criticas.length ? `<div class="tabela-wrap"><table><tbody>${d.tarefas_criticas.map((t) => `
-      <tr class="clicavel" data-ir="#/tarefas/${t.id}"><td>${esc(t.titulo)}<div class="sub" style="margin:2px 0 0">${esc(t.unidade_sigla)} · ${esc(t.responsavel_nome || 'sem responsável')}</div></td>
-      <td>${etq(t.prioridade, ROTULOS.prioridade[t.prioridade])}<br>${t.prazo && t.prazo < d.data ? etq('atraso', 'Atrasada') : ''}</td><td>${dataBR(t.prazo)}<br>${barra(t.progresso)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhuma pendência crítica.</p>'}</div>
-    <div class="cartao"><h2>Atualizações recentes</h2>${d.atualizacoes_recentes.length ? `<ul class="linha-tempo">${d.atualizacoes_recentes.map((a) => `
-      <li><a href="#/tarefas/${a.tarefa_id}"><b>${esc(a.titulo)}</b></a> <span class="sub">(${esc(a.unidade_sigla)})</span><div>${esc(a.texto)}</div>
-      <div class="meta">${esc(a.usuario_nome)} · ${dataHoraBR(a.criado_em)}${a.progresso != null ? ' · ' + a.progresso + '%' : ''}${a.status ? ' · ' + ROTULOS.status[a.status] : ''}</div></li>`).join('')}</ul>` : '<p class="vazio">Nenhuma atualização registrada.</p>'}</div>
-  </div>`;
+
+  <div class="grade graficos">
+    <div class="cartao largo2"><div class="cab-graf"><div><h2>Presença da equipe — próximos 14 dias</h2>
+      <p class="sub">Pessoas trabalhando, de plantão/sobreaviso ou em missão em cada dia${minUtil ? '. O traço marca a cobertura mínima' : ''}. Passe o mouse sobre um dia para ver detalhes.</p></div></div>
+      <div class="g-legenda" style="margin-bottom:14px"><span><i style="background:${COR.serie}"></i>Presentes</span>${minUtil ? `<span><i class="tr"></i>Mínimo</span><span><i style="background:#dc3c3d"></i>Abaixo do mínimo</span>` : ''}<span><i class="fd"></i>Fim de semana/feriado</span></div>
+      ${temEscala ? G.colunas(dias) : `<p class="vazio">Nenhuma escala lançada para os próximos 14 dias. <a href="#/escalas">Abrir a escala diária</a></p>`}
+    </div>
+
+    <div class="cartao"><h2>Pautas ativas por unidade</h2><p class="sub">Clique numa barra para ver as pautas.</p>
+      ${G.barras(pautasUn, { vazio: 'Nenhuma pauta ativa.' })}
+      ${g.pautas.length ? `<h3>Situação de todas as pautas</h3>${G.composicao(sitP)}` : ''}
+    </div>
+
+    <div class="cartao"><h2>Sobreaviso — próximas quinzenas</h2><p class="sub">Vagas preenchidas em cada quinzena.</p>
+      ${quinz.length ? quinz.map((q) => `<a class="quinz" href="#/sobreaviso"><div><b>${esc(q.p.codigo)}</b> <span class="sub">${dataBR(q.p.inicio).slice(0, 5)} a ${dataBR(q.p.fim).slice(0, 5)}${q.p.descricao ? ' · ' + esc(q.p.descricao) : ''}</span></div>
+        <div class="quinz-l">${G.medidor(q.cheias, q.total, { classe: q.abertas ? 'g-atencao' : 'g-bom' })}<span>${q.cheias}/${q.total}</span></div>
+        ${q.abertas || q.conflitos ? `<small>${q.abertas ? `${q.abertas} em aberto` : ''}${q.abertas && q.conflitos ? ' · ' : ''}${q.conflitos ? `${q.conflitos} conflito(s) com férias` : ''}</small>` : '<small class="ok">Completa</small>'}</a>`).join('')
+      : '<p class="vazio">Nenhuma quinzena cadastrada para os próximos dias.</p>'}
+    </div>
+
+    ${linhasQ.length ? `<div class="cartao"><h2>Quadro por núcleo — atual × proposta</h2><p class="sub">A barra mostra quantos estão no núcleo; o traço escuro marca o quadro proposto.</p>
+      ${G.barras(linhasQ.map((l) => ({ ...l, href: '#/pessoas' })))}
+      <div class="g-legenda"><span><i style="background:${COR.serie}"></i>Atual</span><span><i class="tr escuro"></i>Proposta</span></div></div>` : ''}
+
+    <div class="cartao"><h2>Férias e afastamentos — próximos 30 dias</h2><p class="sub">${g.ferias.length} período(s) entre ${dataBR(hoje).slice(0, 5)} e ${dataBR(fim30).slice(0, 5)}${g.ferias.length > 10 ? ' (mostrando os 10 primeiros)' : ''}.</p>
+      ${G.linhaTempo(fer, hoje, fim30, { vazio: 'Ninguém de férias nos próximos 30 dias.' })}
+      ${fer.length ? `<div class="g-legenda"><span><i style="background:${COR.serie}"></i>Aprovadas</span><span><i class="pend"></i>Aguardando análise</span></div>` : ''}
+    </div>
+
+    <div class="cartao"><h2>Próximas ações da agenda</h2>
+      ${g.agenda.length ? `<ul class="agenda-mini">${g.agenda.map((a) => `<li><a href="#/agenda?busca=${encodeURIComponent(a.codigo || '')}">
+        <span class="dia"><b>${a.data_inicio.slice(8, 10)}</b>${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(a.data_inicio.slice(5, 7)) - 1]}</span>
+        <span><b>${esc(a.titulo)}</b><small>${esc(ROTULOS.agendaTipo[a.tipo] || a.tipo || '')}${a.local ? ' · ' + esc(a.local) : ''}</small></span></a></li>`).join('')}</ul>`
+      : `<p class="vazio">Nenhuma missão, evento ou curso agendado. <a href="#/agenda">Abrir a agenda</a></p>`}
+    </div>
+
+    ${totTarefas ? `<div class="cartao"><h2>Tarefas e ações</h2>
+      ${G.composicao(['a_fazer', 'em_andamento', 'bloqueada', 'concluida'].map((k) => ({ rotulo: ROTULOS.status[k], valor: st[k] || 0, cor: COR[k] })))}
+      ${d.tarefas_criticas.length ? `<h3>Prioridades e atrasos</h3><ul class="lista-simples">${d.tarefas_criticas.slice(0, 5).map((t) => `<li><a href="#/tarefas/${t.id}">${esc(t.titulo)}</a>
+        <span class="sub"> · ${esc(t.unidade_sigla)} · ${dataBR(t.prazo)}</span> ${t.prazo && t.prazo < d.data ? etq('atraso', 'Atrasada') : ''}</li>`).join('')}</ul>` : ''}</div>` : ''}
+  </div>
+
+  ${d.por_unidade ? `<details class="cartao"><summary><h2>Situação detalhada por núcleo e base regional</h2></summary><div class="tabela-wrap" style="margin-top:12px"><table>
+    <thead><tr><th>Unidade</th><th>Profissionais</th><th>Tarefas em aberto</th><th>Atrasadas</th><th>Pautas ativas</th><th>Última atualização</th></tr></thead>
+    <tbody>${d.por_unidade.map((u) => `<tr class="clicavel" data-ir="#/painel?unidade_id=${u.id}">
+      <td><b>${esc(u.sigla || '')}</b> ${esc(u.nome)}</td><td>${u.profissionais}</td>
+      <td>${u.abertas}</td><td>${u.atrasadas ? etq('atraso', u.atrasadas) : 0}</td><td>${porUn[u.id]?.valor || 0}</td><td>${u.ultima_atualizacao ? dataHoraBR(u.ultima_atualizacao) : '<span class="sub">—</span>'}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
   ligarFiltros(c);
+  G.ligarDicas(c);
   $$('[data-ir]', c).forEach((tr) => (tr.onclick = () => (location.hash = tr.dataset.ir)));
 }
 
