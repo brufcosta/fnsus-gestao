@@ -119,6 +119,30 @@ const D = {
   // ----- painel -----
   painel: async (unidade) => ok(await sb.rpc('painel', { p_unidade: unidade ? Number(unidade) : null })),
   painelExtra: async (unidade) => ok(await sb.rpc('painel_extra', { p_unidade: unidade ? Number(unidade) : null })),
+  // Dados do painel gráfico (tudo lido com as mesmas permissões da tela correspondente)
+  async painelGraficos(unidade, ini, fim) {
+    const un = global_() ? unidade : EU.unidade_id;
+    let qe = sb.from('v_escalas').select('data, turno, profissional_id, unidade_id').gte('data', ini).lte('data', fim);
+    let qf = sb.from('v_ferias').select('id, profissional_nome, unidade_id, unidade_sigla, data_inicio, data_fim, tipo, status, substituto')
+      .in('status', ['aprovada', 'solicitada']).lte('data_inicio', fim).gte('data_fim', ini).order('data_inicio');
+    let qa = sb.from('v_agenda').select('id, codigo, titulo, tipo, status, data_inicio, data_fim, local, unidade_id').eq('historico', false)
+      .gte('data_inicio', ini).order('data_inicio').limit(8);
+    if (un) { qe = qe.eq('unidade_id', un); qf = qf.eq('unidade_id', un); qa = qa.eq('unidade_id', un); }
+    const qp = sb.from('sobreaviso_periodos').select('*').gte('fim', ini).order('inicio').limit(3);
+    const [escalas, ferias, agenda, periodos, feriados, pautas, params] = await Promise.all([
+      qe.then(ok), qf.then(ok), qa.then(ok), qp.then(ok),
+      sb.from('feriados').select('*').gte('data', ini).lte('data', fim).then(ok),
+      sb.from('v_pautas').select('id, unidade_id, unidade_sigla, unidade_nome, situacao, prioridade, prazo, atrasada, dias_prazo, pontos_focais').then(ok),
+      D.parametros(),
+    ]);
+    let vagas = [];
+    if (periodos.length) {
+      let qv = sb.from('v_sobreaviso').select('periodo_id, grupo, unidade_id, profissional_id, conflito_ferias').in('periodo_id', periodos.map((x) => x.id));
+      if (un) qv = qv.eq('unidade_id', un);
+      vagas = ok(await qv);
+    }
+    return { escalas, ferias, agenda, periodos, vagas, feriados, params, pautas: un ? pautas.filter((p) => p.unidade_id === Number(un)) : pautas };
+  },
 
   // ----- tarefas -----
   async tarefas(f = {}) {
