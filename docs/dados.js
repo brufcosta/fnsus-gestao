@@ -7,11 +7,15 @@ const CFG = window.FNSUS_CONFIG || {};
 const CONFIGURADO = /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1))/.test(CFG.SUPABASE_URL || '') && CFG.SUPABASE_ANON_KEY && !/SUA-CHAVE/.test(CFG.SUPABASE_ANON_KEY);
 const sb = CONFIGURADO ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY) : null;
 
+// Letras da escala (as mesmas das planilhas da FN-SUS)
 const TURNOS = {
-  M: ['Manhã', '07:00', '13:00'], T: ['Tarde', '13:00', '19:00'], N: ['Noite', '19:00', '07:00'],
-  D: ['Diurno 12h', '07:00', '19:00'], P: ['Plantão 24h', '07:00', '07:00'], E: ['Expediente', '08:00', '17:00'],
-  S: ['Sobreaviso', null, null], X: ['Missão / Deslocamento', null, null],
+  T: ['Trabalho presencial / regular', null, null], P: ['Plantão / sobreaviso', null, null],
+  R: ['Recesso – folga coletiva', null, null], F: ['Férias, folga ou indisponível', null, null],
+  X: ['Missão / deslocamento', null, null],
 };
+// Códigos antigos (ainda aceitos no banco)
+const TURNOS_ANTIGOS = { M: ['Manhã'], N: ['Noite'], D: ['Diurno 12h'], E: ['Expediente'], S: ['Sobreaviso'] };
+const PRESENTES = ['T', 'P', 'X', 'M', 'N', 'D', 'E', 'S'];
 
 class ErroApi extends Error {
   constructor(msg, status) { super(msg); this.status = status; }
@@ -39,7 +43,10 @@ const termoBusca = (s) => String(s).replace(/[,()*%\\]/g, ' ').trim();
 
 const CAMPOS_PROF = ['nome', 'cpf', 'matricula', 'data_nascimento', 'sexo', 'email', 'telefone', 'endereco',
   'contato_emergencia', 'categoria', 'cargo', 'registro_conselho', 'vinculo', 'carga_horaria', 'data_admissao',
-  'unidade_id', 'situacao', 'observacoes'];
+  'unidade_id', 'situacao', 'observacoes', 'nucleo', 'chefia_imediata', 'formato_trabalho', 'local_trabalho'];
+const CAMPOS_AGENDA = ['status', 'tipo', 'titulo', 'periodo', 'data_inicio', 'data_fim', 'local', 'unidade_resp', 'responsavel',
+  'tecnicos', 'passagens', 'veiculos', 'uniformes', 'relatorios', 'observacoes', 'unidade_id'];
+const CAMPOS_PAUTA = ['unidade_id', 'nucleo', 'titulo', 'situacao', 'prioridade', 'prazo', 'observacoes'];
 const CAMPOS_TAREFA = ['titulo', 'descricao', 'tipo', 'unidade_id', 'responsavel_id', 'prioridade', 'status', 'progresso', 'data_inicio', 'prazo'];
 const CAMPOS_UNIDADE = ['nome', 'sigla', 'tipo', 'uf', 'cidade', 'ativa'];
 
@@ -53,6 +60,11 @@ const global_ = () => EU && ['admin', 'diretor'].includes(EU.perfil);
 const D = {
   configurado: CONFIGURADO,
   turnos: TURNOS,
+  turnosAntigos: TURNOS_ANTIGOS,
+  presentes: PRESENTES,
+  sb,
+  ok,
+  ErroApi,
 
   // ----- autenticação -----
   async entrar(email, senha) { ok(await sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: senha })); },
@@ -79,7 +91,7 @@ const D = {
   },
 
   // ----- unidades -----
-  unidades: async () => ok(await sb.from('unidades').select('*').order('tipo', { ascending: false }).order('nome')),
+  unidades: async () => ok(await sb.from('unidades').select('*').order('ordem').order('nome')),
   criarUnidade: async (d) => ok(await sb.from('unidades').insert(limpar(d, CAMPOS_UNIDADE)).select('id').single()),
   editarUnidade: async (id, d) => ok(await sb.from('unidades').update(limpar(d, CAMPOS_UNIDADE)).eq('id', id)),
 
@@ -106,6 +118,7 @@ const D = {
 
   // ----- painel -----
   painel: async (unidade) => ok(await sb.rpc('painel', { p_unidade: unidade ? Number(unidade) : null })),
+  painelExtra: async (unidade) => ok(await sb.rpc('painel_extra', { p_unidade: unidade ? Number(unidade) : null })),
 
   // ----- tarefas -----
   async tarefas(f = {}) {
@@ -158,8 +171,10 @@ const D = {
     let qp = sb.from('v_equipe').select('*').neq('situacao', 'desligado').order('nome');
     let qa = sb.from('v_ausencias').select('*').lte('data_inicio', fim).gte('data_fim', `${mes}-01`);
     if (un) { qe = qe.eq('unidade_id', un); qp = qp.eq('unidade_id', un); qa = qa.eq('unidade_id', un); }
-    const [escalas, profissionais, ausencias] = await Promise.all([qe, qp, qa].map(async (q) => ok(await q)));
-    return { mes, unidade_id: un, escalas, profissionais, ausencias };
+    const qf = sb.from('feriados').select('*').gte('data', `${mes}-01`).lte('data', fim);
+    const [escalas, profissionais, ausencias, feriados] = await Promise.all([qe, qp, qa, qf].map(async (q) => ok(await q)));
+    const params = await D.parametros();
+    return { mes, unidade_id: un, escalas, profissionais, ausencias, feriados, params };
   },
   async lancarEscala(x) {
     const p = ok(await sb.from('v_equipe').select('id, unidade_id').eq('id', x.profissional_id).maybeSingle());
@@ -178,7 +193,7 @@ const D = {
       if (dias && !dias.includes(d.getUTCDay())) continue;
       linhas.push({
         profissional_id: p.id, unidade_id: p.unidade_id, data: d.toISOString().slice(0, 10), turno: x.turno,
-        hora_inicio: x.hora_inicio || TURNOS[x.turno][1], hora_fim: x.hora_fim || TURNOS[x.turno][2],
+        hora_inicio: x.hora_inicio || null, hora_fim: x.hora_fim || null,
         local: x.local || null, observacao: x.observacao || null,
       });
     }
@@ -200,7 +215,7 @@ const D = {
     return ok(await q);
   },
   async solicitarFerias(d) {
-    const f = limpar(d, ['profissional_id', 'data_inicio', 'data_fim', 'periodo_aquisitivo', 'tipo', 'observacao']);
+    const f = limpar(d, ['profissional_id', 'data_inicio', 'data_fim', 'periodo_aquisitivo', 'tipo', 'observacao', 'substituto']);
     if (EU.perfil === 'profissional') {
       if (!EU.profissional_id) throw new ErroApi('Seu usuário não está vinculado a um cadastro de profissional. Procure a coordenação.');
       f.profissional_id = EU.profissional_id;
@@ -218,8 +233,9 @@ const D = {
     if (f.situacao) q = q.eq('situacao', f.situacao);
     if (f.busca && termoBusca(f.busca)) {
       const b = termoBusca(f.busca);
-      q = q.or(`nome.ilike.*${b}*,cpf.ilike.*${b}*,matricula.ilike.*${b}*,cargo.ilike.*${b}*`);
+      q = q.or(`nome.ilike.*${b}*,cpf.ilike.*${b}*,matricula.ilike.*${b}*,cargo.ilike.*${b}*,vinculo.ilike.*${b}*,nucleo.ilike.*${b}*`);
     }
+    if (f.vinculo) q = q.eq('vinculo', f.vinculo);
     return ok(await q);
   },
   async profissional(id) {
@@ -245,6 +261,125 @@ const D = {
   async excluirProfissional(id) {
     const r = ok(await sb.from('profissionais').delete().eq('id', id).select('id'));
     if (!r.length) throw new ErroApi('Somente administradores podem excluir');
+  },
+
+  // ----- quadro proposto, feriados e parâmetros -----
+  quadro: async () => ok(await sb.from('quadro_proposto').select('*')),
+  salvarQuadro: async (linhas) => ok(await sb.from('quadro_proposto').upsert(linhas, { onConflict: 'nucleo' })),
+  feriados: async () => ok(await sb.from('feriados').select('*').order('data', { ascending: false })),
+  salvarFeriado: async (d) => ok(await sb.from('feriados').upsert(limpar(d, ['data', 'descricao']), { onConflict: 'data' })),
+  excluirFeriado: async (data) => ok(await sb.from('feriados').delete().eq('data', data)),
+  async parametros() {
+    const l = ok(await sb.from('parametros').select('*'));
+    return Object.fromEntries(l.map((x) => [x.chave, x.valor]));
+  },
+  salvarParametros: async (obj) => ok(await sb.from('parametros').upsert(Object.entries(obj).map(([chave, valor]) => ({ chave, valor: valor == null ? null : String(valor) })), { onConflict: 'chave' })),
+
+  // ----- sobreaviso por quinzena -----
+  async sobreaviso(ano) {
+    const [periodos, vagas] = await Promise.all([
+      sb.from('sobreaviso_periodos').select('*').eq('ano', ano).order('inicio').then(ok),
+      sb.from('v_sobreaviso').select('*').eq('ano', ano).then(ok),
+    ]);
+    const G = { campo: 0, diretoria: 1, base: 2 };
+    vagas.sort((a, b) => (a.inicio < b.inicio ? -1 : a.inicio > b.inicio ? 1 : 0) || G[a.grupo] - G[b.grupo]
+      || (a.unidade_ordem || 0) - (b.unidade_ordem || 0) || a.ordem - b.ordem);
+    return { periodos, vagas };
+  },
+  anosSobreaviso: async () => [...new Set(ok(await sb.from('sobreaviso_periodos').select('ano')).map((x) => x.ano))].sort(),
+  gerarSobreaviso: async (ano) => ok(await sb.rpc('gerar_sobreaviso', { p_ano: Number(ano) })),
+  async editarVaga(id, d) {
+    const v = limpar(d, ['funcao', 'profissional_id', 'status', 'observacao']);
+    if (v.profissional_id) v.profissional_id = Number(v.profissional_id);
+    const r = ok(await sb.from('sobreaviso').update(v).eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a coordenação responsável por esta vaga (ou a Direção) pode alterá-la');
+  },
+  equipeVisivel: async () => ok(await sb.from('v_equipe').select('*').neq('situacao', 'desligado').neq('situacao', 'vaga').order('nome')),
+
+  // ----- agenda institucional -----
+  async agenda(f = {}) {
+    let q = sb.from('v_agenda').select('*');
+    if (f.ano && /^\d{4}$/.test(f.ano)) q = q.gte('data_inicio', `${f.ano}-01-01`).lte('data_inicio', `${f.ano}-12-31`);
+    if (f.sem_data) q = q.is('data_inicio', null);
+    for (const k of ['status', 'tipo', 'unidade_id']) if (f[k]) q = q.eq(k, f[k]);
+    if (!f.historico) q = q.eq('historico', false);
+    if (f.busca && termoBusca(f.busca)) {
+      const b = termoBusca(f.busca);
+      q = q.or(`titulo.ilike.*${b}*,local.ilike.*${b}*,responsavel.ilike.*${b}*,tecnicos.ilike.*${b}*,codigo.ilike.*${b}*`);
+    }
+    const l = ok(await q);
+    return l.sort((a, b) => (a.data_inicio || '9999').localeCompare(b.data_inicio || '9999') || String(a.codigo).localeCompare(String(b.codigo)));
+  },
+  async criarAgenda(d) {
+    const a = limpar(d, CAMPOS_AGENDA);
+    if (!global_()) a.unidade_id = EU.unidade_id;
+    return ok(await sb.from('agenda').insert(a).select('id, codigo').single());
+  },
+  async editarAgenda(id, d) {
+    const a = limpar(d, CAMPOS_AGENDA);
+    if (!global_()) delete a.unidade_id;
+    const r = ok(await sb.from('agenda').update(a).eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Você não pode editar este registro');
+  },
+  async excluirAgenda(id) {
+    const r = ok(await sb.from('agenda').delete().eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a coordenação da unidade ou a Direção pode excluir');
+  },
+
+  // ----- pautas da Diretoria -----
+  async pautas() {
+    const [pautas, membros] = await Promise.all([
+      sb.from('v_pautas').select('*').order('id').then(ok),
+      sb.from('pauta_membros').select('*').then(ok),
+    ]);
+    const por = {};
+    membros.forEach((m) => (por[m.pauta_id] ||= []).push(m));
+    pautas.forEach((p) => (p.membros = por[p.id] || []));
+    return pautas;
+  },
+  async pauta(id) {
+    const p = ok(await sb.from('v_pautas').select('*').eq('id', id).maybeSingle());
+    if (!p) throw new ErroApi('Pauta não encontrada');
+    [p.membros, p.atualizacoes] = await Promise.all([
+      sb.from('pauta_membros').select('*').eq('pauta_id', id).order('nome').then(ok),
+      sb.from('v_pauta_atualizacoes').select('*').eq('pauta_id', id).order('criado_em', { ascending: false }).then(ok),
+    ]);
+    const gere = global_() || (EU.perfil === 'coordenador' && EU.unidade_id === p.unidade_id);
+    p.pode_editar = gere || p.membros.some((m) => m.profissional_id && m.profissional_id === EU.profissional_id);
+    p.pode_excluir = gere;
+    p.pode_gerir = gere;
+    return p;
+  },
+  // acharId(nome) devolve o id do profissional correspondente (ou null)
+  async salvarMembros(pautaId, focais, apoios, acharId) {
+    const achar = (n) => ({ id: acharId ? acharId(n) : null });
+    ok(await sb.from('pauta_membros').delete().eq('pauta_id', pautaId));
+    const vistos = new Set();
+    const linhas = [];
+    for (const [lista, papel] of [[focais, 'ponto_focal'], [apoios, 'apoio']]) {
+      for (const nome of lista || []) {
+        const k = nome.trim().toLowerCase();
+        if (!k || vistos.has(k)) continue;
+        vistos.add(k);
+        linhas.push({ pauta_id: Number(pautaId), nome: nome.trim(), papel, profissional_id: achar(nome.trim()).id || null });
+      }
+    }
+    if (linhas.length) ok(await sb.from('pauta_membros').insert(linhas));
+  },
+  async criarPauta(d, pessoas) {
+    const p = ok(await sb.from('pautas').insert(limpar(d, CAMPOS_PAUTA)).select('id').single());
+    await D.salvarMembros(p.id, d.focais, d.apoios, pessoas);
+    return p;
+  },
+  async editarPauta(id, d, pessoas, membrosTambem) {
+    const r = ok(await sb.from('pautas').update(limpar(d, CAMPOS_PAUTA)).eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Você não pode editar esta pauta');
+    if (membrosTambem) await D.salvarMembros(id, d.focais, d.apoios, pessoas);
+  },
+  andamentoPauta: async (id, texto, situacao) => ok(await sb.rpc('registrar_andamento_pauta', { p_pauta: Number(id), p_texto: texto, p_situacao: situacao || null })),
+  async excluirPauta(id) {
+    const r = ok(await sb.from('pautas').delete().eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a coordenação da unidade ou a Direção pode excluir');
   },
 
   // ----- auditoria -----

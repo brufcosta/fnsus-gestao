@@ -116,6 +116,10 @@ tr.clicavel:hover td { background: #f7fafd; }
 .escala .t.N, .escala .t.P { background: #2c3e66; color: #fff; }
 .escala .t.S { background: #eee; color: #555; }
 .escala .t.X { background: #e3f4ea; color: var(--verde); }
+.escala .t.R { background: #e3f4ea; color: var(--verde); }
+.escala .t.T { background: var(--azul-claro); color: var(--azul); }
+.escala .t.F { background: #fff4de; color: var(--amarelo); }
+.escala td.falta { background: #fdecea; color: var(--vermelho); }
 .legenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: .8rem; color: var(--cinza); margin-top: 10px; }
 
 /* Modal / aviso */
@@ -129,6 +133,25 @@ dl.dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 
 dl.dados dt { font-size: .75rem; color: var(--cinza); text-transform: uppercase; letter-spacing: .4px; }
 dl.dados dd { margin: 2px 0 0; font-weight: 500; }
 
+/* Novos módulos */
+.ok { color: var(--verde); font-weight: 600; font-size: .8rem; }
+.etq.ag-realizado, .etq.p-concluido { background: #e3f4ea; color: var(--verde); }
+.etq.ag-em_andamento, .etq.p-em_andamento { background: #e3effb; color: var(--azul); }
+.etq.ag-previsto, .etq.p-pendente { background: #fff4de; color: var(--amarelo); }
+.etq.ag-cancelado, .etq.p-cancelado { background: #eee; color: #777; }
+.etq.ag-a_definir { background: #fdecea; color: var(--vermelho); }
+.etq.vaga { background: #fdecea; color: var(--vermelho); }
+tr.minha td { background: #fff8e6; }
+tr.sel td { background: var(--azul-claro); }
+.chip { display: inline-flex; align-items: center; gap: 4px; background: var(--azul-claro); color: var(--azul); border-radius: 99px; padding: 3px 10px; margin: 2px; font-size: .85rem; }
+.chip .x { background: none; border: none; color: var(--azul); padding: 0 2px; font-size: 1rem; line-height: 1; }
+.pessoas .chips { min-height: 8px; margin-bottom: 6px; }
+.pessoas .add { display: flex; gap: 6px; }
+.lista-simples { margin: 6px 0; padding-left: 20px; }
+.lista-simples li { margin: 3px 0; }
+details summary { cursor: pointer; margin: 8px 0; }
+a.botao { color: var(--azul); }
+
 @media (max-width: 860px) {
   .layout { grid-template-columns: 1fr; }
   .lateral { position: static; height: auto; }
@@ -138,6 +161,7 @@ dl.dados dd { margin: 2px 0 0; font-weight: 500; }
   main { padding: 18px; }
 }
 @media print {
-  .lateral, .filtros, button { display: none !important; }
+  .lateral, .filtros, button, .botao { display: none !important; }
+  .cartao { break-inside: avoid; }
   .layout { display: block; }
 }
