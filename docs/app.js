@@ -274,6 +274,7 @@ const MENU = () => [
   ['Núcleos'],
   ...NUCLEOS_MENU.map((sg) => unidadePorSigla(sg)).filter(Boolean).map((u) => [`#/nucleos/${u.id}`, u.sigla, 'nucleo']),
   ['Bases Regionais'],
+  ['#/monitoramento', 'Monitoramento de eventos', 'alertas'],
   ['#/bases', 'Mapa e fichas das bases', 'base'],
   ...(ehGestor() ? [['Administração'], ['#/usuarios', 'Usuários e acessos', 'usuarios']] : []),
   ...(S.me.perfil === 'admin' ? [['#/unidades', 'Núcleos, bases e feriados', 'unidades']] : []),
@@ -322,6 +323,7 @@ const ROTAS = [
   [/^#\/calendario$/, telaCalendario],
   [/^#\/agenda\/calendario$/, telaAgendaCalendario],
   [/^#\/relatorio$/, telaRelatorio],
+  [/^#\/monitoramento$/, telaMonitoramento],
 ];
 async function navegar() {
   if (!S.me) return;

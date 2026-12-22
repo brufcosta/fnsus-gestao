@@ -8,6 +8,7 @@ const BLOCOS_REL = [
   ['indicadores', 'Indicadores gerais', 'Equipe, pautas, ações, missões e contratos em números'],
   ['missoes', 'Missões', 'Missões em curso, em preparação e potenciais'],
   ['mapa', 'Mapa e monitoramento geral de eventos', 'Mapa do Brasil e tabelas por base'],
+  ['alertas', 'Monitoramento de eventos (alertas)', 'Mapa de níveis de alerta por UF e eventos monitorados'],
   ['bases', 'Bases regionais (boletins)', 'Último boletim de cada base: fonte, ações e monitoramento'],
   ['pautas', 'Pautas da Diretoria', 'Pautas ativas, situação e pontos focais'],
   ['acoes', 'Ações e atividades', 'Resumo por UO e situação, e ações vencidas'],
@@ -19,7 +20,7 @@ const BLOCOS_REL = [
   ['ferias', 'Férias e afastamentos', 'Próximos 30 dias'],
   ['nucleos', 'Núcleos', 'Atribuições e documentos enviados'],
 ];
-const PADRAO_REL = ['contexto', 'missoes', 'mapa', 'bases'];
+const PADRAO_REL = ['contexto', 'missoes', 'mapa', 'alertas', 'bases'];
 
 async function telaRelatorio(c) {
   const hoje = hojeISO(), fim30 = addDias(hoje, 29);
@@ -27,15 +28,15 @@ async function telaRelatorio(c) {
   const un = ehGlobal() ? q.get('unidade_id') || '' : '';
   c.innerHTML = '<p class="sub">Reunindo as informações do sistema…</p>';
   const nada = () => [];
-  const [pano, eventos, boletins, pautas, tarefas, instr, g, sob, profs, docs] = await Promise.all([
-    D.ultimoPanorama().catch(() => null), D.eventos().catch(nada), D.ultimosBoletins().catch(nada), D.pautas().catch(nada),
+  const [alertas, pano, eventos, boletins, pautas, tarefas, instr, g, sob, profs, docs] = await Promise.all([
+    D.alertas().catch(nada), D.ultimoPanorama().catch(() => null), D.eventos().catch(nada), D.ultimosBoletins().catch(nada), D.pautas().catch(nada),
     D.tarefas({ unidade_id: un }).catch(nada), D.instrumentos({ unidade_id: un }).catch(nada), D.painelGraficos(un, hoje, fim30),
     D.sobreaviso(Number(hoje.slice(0, 4))).catch(() => ({ periodos: [], vagas: [] })),
     (ehGlobal() ? D.profissionais() : D.equipeVisivel()).catch(nada), D.documentos().catch(nada),
   ]);
   const evs = un ? eventos.filter((e) => e.unidade_id === Number(un)) : eventos;
   const pts = (un ? pautas.filter((p) => p.unidade_id === Number(un)) : pautas).filter((p) => !['concluido', 'cancelado'].includes(p.situacao));
-  const dados = { pano, evs, boletins: un ? boletins.filter((b) => b.unidade_id === Number(un)) : boletins, pts, tarefas, instr, g, sob, profs, docs, un };
+  const dados = { alertas: un ? alertas.filter((a) => a.unidade_id === Number(un)) : alertas, pano, evs, boletins: un ? boletins.filter((b) => b.unidade_id === Number(un)) : boletins, pts, tarefas, instr, g, sob, profs, docs, un };
 
   let sel = new Set((q.get('blocos') || PADRAO_REL.join(',')).split(',').filter(Boolean));
   let titulo = pano?.titulo || 'Panorama Situacional FN-SUS';
@@ -98,6 +99,13 @@ function montarRelatorio(blocos, x, o) {
     mapa: () => secao('Monitoramento geral de eventos', `<div class="rel-mapa">${Mapa.svg({ estados: Mapa.estadosPorSituacao(x.evs), marcadores: S.unidades.filter((u) => u.tipo === 'base_regional' && u.ativa && u.latitude != null)
         .map((u) => ({ lat: u.latitude, lon: u.longitude, rotulo: u.sigla, cor: '#0f7e86', dica: u.nome })), rotulos: true })}${Mapa.legenda()}</div>
       ${x.evs.length ? tabelasEventosPorBase(x.evs) : vazio('Nenhum evento em acompanhamento.')}`),
+    alertas: () => {
+      const l = [...x.alertas].sort((a, b) => AL.ordem(b.nivel) - AL.ordem(a.nivel) || a.uf.localeCompare(b.uf));
+      return secao('Monitoramento de eventos — níveis de alerta', `<div class="rel-mapa">${Mapa.svg({ estados: estadosAlerta(l), rotulos: true })}${legendaAlerta()}</div>
+        ${l.length ? tabela(['UF', 'Base', 'Tipologia', 'Nível', 'Avaliação', 'Observações'], l.map((a) => `<tr><td><b>${esc(a.uf)}</b></td><td>${esc(a.unidade_sigla || '')}</td>
+          <td>${esc(a.tipologias.join(', '))}${a.solicitacao_diretoria ? '<br><small>Solicitado pela Diretoria</small>' : ''}</td><td>${AL.etq(a.nivel)}</td><td>${dataBR(a.data)}</td>
+          <td>${esc([a.municipios, a.observacoes].filter(Boolean).join(' — '))}${(a.pendencias || []).length ? `<br><small>⚠ ${esc(a.pendencias.join('; '))}</small>` : ''}</td></tr>`)) : vazio('Nenhum evento em monitoramento.')}`);
+    },
     bases: () => {
       const bases = S.unidades.filter((u) => u.tipo === 'base_regional' && u.ativa && (!x.un || u.id === Number(x.un)));
       const sem = bases.filter((b) => !x.boletins.some((y) => y.unidade_id === b.id));

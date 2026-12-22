@@ -518,6 +518,29 @@ const D = {
     await sb.storage.from('documentos').remove([doc.caminho]);
   },
 
+  // ----- monitoramento de eventos (matriz de classificação de alertas) -----
+  async alertas(f = {}) {
+    let q = sb.from('v_alertas').select('*').order('atualizado_em', { ascending: false });
+    if (!f.todos) q = q.eq('ativo', true);
+    if (f.unidade_id) q = q.eq('unidade_id', f.unidade_id);
+    if (f.uf) q = q.eq('uf', f.uf);
+    return ok(await q);
+  },
+  async salvarAlerta(id, d) {
+    const x = limpar(d, ['data', 'uf', 'unidade_id', 'tipologias', 'inmet', 'cemaden_geo', 'cemaden_secas', 'umidade', 'vigiar', 'defesa_civil', 'saude',
+      'solicitacao_diretoria', 'municipios', 'observacoes', 'ativo']);
+    if (x.umidade != null) x.umidade = Number(String(x.umidade).replace(',', '.'));
+    if (!id) return ok(await sb.from('alertas').insert(x).select('id').single());
+    const r = ok(await sb.from('alertas').update(x).eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a base responsável, o NMO ou a Direção podem atualizar este monitoramento');
+    return r[0];
+  },
+  historicoAlerta: async (id) => ok(await sb.from('v_alerta_historico').select('*').eq('alerta_id', id).order('criado_em', { ascending: false })),
+  async excluirAlerta(id) {
+    const r = ok(await sb.from('alertas').delete().eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a coordenação da base, o NMO ou a Direção podem excluir');
+  },
+
   // ----- relatório (panorama) -----
   ultimoPanorama: async () => ok(await sb.from('panoramas').select('*').order('criado_em', { ascending: false }).limit(1))[0] || null,
   salvarPanorama: async (d) => ok(await sb.from('panoramas').insert(limpar(d, ['titulo', 'data', 'contextualizacao'])).select('id').single()),

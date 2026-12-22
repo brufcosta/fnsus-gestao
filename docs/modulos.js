@@ -241,7 +241,7 @@ async function telaBases(c) {
 async function telaBase(c, id) {
   const b = unidadeId(id);
   if (!b) throw new Error('Base não encontrada');
-  const [eventos, boletins, equipe] = await Promise.all([D.eventos({ unidade_id: b.id, todos: true }), D.boletins({ unidade_id: b.id, limite: 20 }).catch(() => []), D.equipeUnidade(b.id).catch(() => [])]);
+  const [eventos, boletins, equipe, alertas] = await Promise.all([D.eventos({ unidade_id: b.id, todos: true }), D.boletins({ unidade_id: b.id, limite: 20 }).catch(() => []), D.equipeUnidade(b.id).catch(() => []), D.alertas({ unidade_id: b.id }).catch(() => [])]);
   const ativos = eventos.filter((e) => e.ativo), encerrados = eventos.filter((e) => !e.ativo);
   const ultimo = boletins[0];
   const pode = podeEditarDaUnidade(b.id);
@@ -270,8 +270,13 @@ async function telaBase(c, id) {
       ${boletins.length > 1 ? `<details><summary>Boletins anteriores (${boletins.length - 1})</summary>${boletins.slice(1).map((x) => `<div class="bol-ant">${boletimHTML(x)}
         ${pode ? `<p class="acoes"><button class="sec peq" data-bol-ed="${x.id}">Editar</button>${podeGerir(b.id) || x.criado_por === S.me.id ? `<button class="sec peq" data-bol-ex="${x.id}">Excluir</button>` : ''}</p>` : ''}</div>`).join('')}</details>` : ''}</div>
   </div>
+  <div class="cartao"><div class="topo" style="margin:0 0 10px"><h2 style="margin:0">Monitoramento de eventos — UFs ${esc(AL.ufsDaBase(b).join(', '))}</h2>
+    <span class="acoes">${podeEditarDaUnidade(b.id) ? '<button class="sec peq" data-al-novo>+ Novo monitoramento</button>' : ''}<a class="botao sec peq" href="#/monitoramento?unidade_id=${b.id}">Ver no mapa de alertas</a></span></div>
+    ${alertas.length ? `<div class="ev-lista">${alertas.map((a) => cartaoAlerta(a)).join('')}</div>` : '<p class="vazio">Nenhum evento em monitoramento por esta base.</p>'}</div>
   <div class="cartao"><h2>Equipe da base</h2>${equipeHTML(equipe)}</div>
   ${await blocoDocumentos(b)}`;
+  ligarAlertas(c, alertas);
+  const aln = $('[data-al-novo]', c); if (aln) aln.onclick = tentar(async () => { if (await formAlerta()) { aviso('Monitoramento registrado'); navegar(); } });
   ligarEventos(c, eventos); ligarDocumentos(c, b);
   const bn = $('[data-bol-novo]', c); if (bn) bn.onclick = tentar(() => formBoletim(b));
   const en = $('[data-ev-novo]', c); if (en) en.onclick = tentar(() => formEvento(null, { unidade_id: b.id }));
