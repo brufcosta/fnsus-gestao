@@ -518,12 +518,87 @@ async function planoEscalaDiaria(wb, ctx, arquivo) {
   };
 }
 
+// ---------- 6. Matriz de ações e atividades (NGPP) ----------
+async function planoMatriz(wb, ctx, arquivo) {
+  const aba = wb.nomes.find((n) => N(n) === 'matriz');
+  const L = await wb.aba(aba);
+  const h = L.findIndex((r) => r && r.some((v) => N(v) === 'demandas'));
+  if (h < 0) throw new Error('Não encontrei a coluna "Demandas" na aba Matriz');
+  const col = colunas(L[h]);
+  const iNuc = col('nucleo'), iUO = col('unidade organizacional (uo) responsavel', 'unidade organizacional'), iApoio = col('uo/nucleo apoio', 'uo nucleo apoio');
+  const iD = col('demandas'), iTipo = col('tipo'), iResp = col('responsavel'), iCo = col('corresponsavel'), iPr = col('prazo'), iSt = col('status');
+  const iTer = col('terceiros'), iAt = col('atualizacao'), iPC = col('pontos criticos'), iObs = col('observacoes');
+  const iPer = col('periodicidade'), iPri = col('prioritaria');
+  const ST = { 'nao iniciado': 'a_fazer', iniciado: 'iniciada', 'em andamento': 'em_andamento', 'aguardando terceiros': 'aguardando', aguardando: 'aguardando',
+    concluido: 'concluida', cancelado: 'cancelada', bloqueado: 'bloqueada' };
+  const NUC = { 'governanca planejamento e prontidao': 'NGPP', 'missoes e operacoes': 'NMO', 'gestao das bases regionais': 'NGBR', 'educacao permanente': 'NEP', diretoria: 'DIREÇÃO', direcao: 'DIREÇÃO' };
+  const porSigla = (sg) => S.unidades.find((u) => u.sigla === sg);
+  const avisos = [], linhas = [], vistos = new Set();
+  const semPessoa = new Set();
+  for (let i = h + 1; i < L.length; i++) {
+    const r = L[i];
+    const titulo = txt(r[iD]);
+    if (!titulo) continue;
+    const nuc = txt(r[iNuc]);
+    const un = porSigla(NUC[N(nuc).replace(/^nucleo (de |da |do )?/, '')]) || ctx.acharUnidade(nuc) || porSigla('NGPP');
+    const uo = txt(r[iUO]);
+    let chave = `matriz:${N(nuc)}:${N(uo)}:${N(titulo).slice(0, 150)}`;
+    if (vistos.has(chave)) { let k = 2; while (vistos.has(chave + ':' + k)) k++; chave += ':' + k; }
+    vistos.add(chave);
+    const prazoBruto = r[iPr];
+    const prazo = typeof prazoBruto === 'number' ? dataISO(prazoBruto) : dataISO(prazoBruto);
+    const resp = txt(r[iResp]);
+    const prof = resp ? ctx.acharPessoa(resp, ctx.profissionais) : null;
+    if (resp && !prof) semPessoa.add(resp);
+    const stTxt = txt(r[iSt]);
+    if (stTxt && !ST[N(stTxt)]) avisos.push(`Status "${stTxt}" não reconhecido em "${titulo.slice(0, 60)}" — ficou "Sem status"`);
+    const obs = [txt(r[iObs]), iAt >= 0 && txt(r[iAt]) ? 'Atualização: ' + txt(r[iAt]) : ''].filter(Boolean).join('\n');
+    linhas.push({
+      unidade_id: un.id, titulo, tipo: N(r[iTipo]) === 'rotina' ? 'rotina' : 'acao',
+      uo: uo && N(uo) !== 'nao informada' ? uo : null, uo_apoio: txt(r[iApoio]) || null,
+      responsavel_texto: resp || null, responsavel_prof: prof ? prof.id : null,
+      corresponsaveis: txt(r[iCo]) || null, terceiros: txt(r[iTer]) || null,
+      pontos_criticos: txt(r[iPC]) || null, observacoes: obs || null,
+      prazo, prazo_texto: prazo ? null : txt(prazoBruto) || null,
+      status: stTxt ? ST[N(stTxt)] || 'sem_status' : 'sem_status',
+      periodicidade: iPer >= 0 ? txt(r[iPer]) || null : null,
+      prioritaria: iPri >= 0 ? N(r[iPri]) === 'sim' : false,
+      chave_import: chave,
+    });
+    // Colunas que a planilha não tem não apagam o que foi marcado no sistema
+    if (iPer < 0) delete linhas[linhas.length - 1].periodicidade;
+    if (iPri < 0) delete linhas[linhas.length - 1].prioritaria;
+  }
+  if (!linhas.length) throw new Error('A aba Matriz não tem demandas preenchidas');
+  if (semPessoa.size) avisos.push(`Responsáveis sem cadastro correspondente no RH (ficam só com o nome): ${[...semPessoa].join(', ')}`);
+  const cont = (f) => linhas.filter(f).length;
+  const porUn = {};
+  linhas.forEach((l) => { const u = S.unidades.find((x) => x.id === l.unidade_id); porUn[u.sigla || u.nome] = (porUn[u.sigla || u.nome] || 0) + 1; });
+  return {
+    arquivo, tipo: 'Matriz de ações e atividades', avisos,
+    resumo: [`${linhas.length} demanda(s): ${cont((l) => l.tipo === 'acao')} ação(ões)/atividade(s) e ${cont((l) => l.tipo === 'rotina')} rotina(s)`,
+      `Por núcleo: ${Object.entries(porUn).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
+      `${cont((l) => l.status === 'em_andamento')} em andamento · ${cont((l) => l.status === 'aguardando')} aguardando terceiros · ${cont((l) => l.status === 'concluida')} concluída(s)`,
+      `${cont((l) => l.prazo)} com prazo em data · ${cont((l) => l.prazo_texto)} com prazo em texto (ex.: "Não se aplica")`,
+      'Se a planilha for importada de novo, as demandas já existentes são atualizadas (não duplicam).'],
+    async executar(prog) {
+      let n = 0;
+      for (const l of lotes(linhas, 100)) {
+        prog(`Gravando demandas… ${n}/${linhas.length}`);
+        n += ok(await sb().from('tarefas').upsert(l, { onConflict: 'chave_import' }).select('id')).length;
+      }
+      return [`${n} ação(ões)/atividade(s) gravada(s) em "Ações e atividades"`];
+    },
+  };
+}
+
 // ---------- reconhecimento do tipo de planilha ----------
 async function analisar(arquivo, ctx) {
   N = ctx.norm;
   if (!/\.xlsx$/i.test(arquivo.name)) throw new Error('Use arquivos do Excel no formato .xlsx');
   const wb = await lerPlanilha(arquivo);
   const nomes = wb.nomes.map(N);
+  if (nomes.includes('matriz')) return planoMatriz(wb, ctx, arquivo.name);
   if (nomes.includes('pautas gerais')) return planoPautas(wb, ctx, arquivo.name);
   if (nomes.some((n) => n.startsWith('1 campo'))) return planoSobreaviso(wb, ctx, arquivo.name);
   if (nomes.includes('escala recesso') || nomes.some((n) => /^sobreaviso \d/.test(n))) return planoEscalaDiaria(wb, ctx, arquivo.name);

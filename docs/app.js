@@ -10,9 +10,9 @@ const hojeISO = () => new Date().toLocaleDateString('sv-SE');
 
 const ROTULOS = {
   perfil: { admin: 'Administrador', diretor: 'Diretor(a)', coordenador: 'Coordenador(a)', profissional: 'Profissional' },
-  status: { a_fazer: 'A fazer', em_andamento: 'Em andamento', bloqueada: 'Bloqueada', concluida: 'Concluída', cancelada: 'Cancelada' },
+  status: { a_fazer: 'Não iniciado', iniciada: 'Iniciado', em_andamento: 'Em andamento', aguardando: 'Aguardando terceiros', bloqueada: 'Bloqueada', concluida: 'Concluído', cancelada: 'Cancelado', sem_status: 'Sem status' },
   prioridade: { baixa: 'Baixa', media: 'Média', alta: 'Alta', critica: 'Crítica' },
-  tipoTarefa: { tarefa: 'Tarefa', acao: 'Ação', missao: 'Missão', projeto: 'Projeto' },
+  tipoTarefa: { acao: 'Ação/Atividade', rotina: 'Rotina', tarefa: 'Tarefa', missao: 'Missão', projeto: 'Projeto' },
   tipoUnidade: { nucleo: 'Núcleo', base_regional: 'Base regional' },
   ferias: { solicitada: 'Aguardando análise', aprovada: 'Aprovada', reprovada: 'Reprovada', cancelada: 'Cancelada' },
   tipoFerias: { ferias: 'Férias', licenca: 'Licença', abono: 'Abono / folga', afastamento: 'Afastamento' },
@@ -91,6 +91,8 @@ function campoHTML(c, v) {
     input = `<div class="pessoas" data-pessoas="${c.nome}"><div class="chips">${vs.map(chipHTML).join('')}</div>
       <div class="add"><input list="dl-${c.nome}" placeholder="Digite ou escolha um nome" autocomplete="off"><button type="button" class="sec peq">Adicionar</button></div>
       <datalist id="dl-${c.nome}">${(c.sugestoes || []).map((o) => `<option value="${esc(o)}">`).join('')}</datalist></div>`;
+  } else if (c.tipo === 'checkbox') {
+    return `<div class="campo ${c.largo ? 'largo' : ''}"><label class="check-linha"><input type="checkbox" name="${c.nome}" ${val === true || val === 'true' ? 'checked' : ''}> ${esc(c.rotulo)}</label>${c.ajuda ? `<small class="sub">${esc(c.ajuda)}</small>` : ''}</div>`;
   } else if (c.tipo === 'textarea') {
     input = `<textarea name="${c.nome}" ${req}>${esc(val)}</textarea>`;
   } else if (c.tipo === 'dias') {
@@ -131,6 +133,7 @@ function formulario(titulo, campos, valores = {}, opcoes = {}) {
       ev.preventDefault();
       const d = {};
       for (const c of campos) {
+        if (c.tipo === 'checkbox') { d[c.nome] = form.elements[c.nome].checked; continue; }
         if (c.tipo === 'dias') { d[c.nome] = $$(`[name="${c.nome}"]:checked`, form).map((x) => Number(x.value)); continue; }
         if (c.tipo === 'pessoas') { const box = $(`[data-pessoas="${c.nome}"]`, form); box.pendente(); d[c.nome] = $$('.chip', box).map((x) => x.dataset.v); continue; }
         const v = form.elements[c.nome].value.trim();
@@ -240,22 +243,38 @@ const ICONES_MENU = {
   unidades: IC('<path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-5h6v5"/>'),
   importar: IC('<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>'),
   auditoria: IC('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
+  mapa: IC('<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/>'),
+  relatorio: IC('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>'),
+  prioridade: IC('<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'),
+  contrato: IC('<path d="M7 3h10v18H7z"/><path d="M10 8h4M10 12h4M10 16h2"/>'),
+  calendario: IC('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h2M11 14h2M15 14h2M7 18h2M11 18h2"/>'),
+  nucleo: IC('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="4" r="1.6"/><circle cx="12" cy="20" r="1.6"/><circle cx="4" cy="12" r="1.6"/><circle cx="20" cy="12" r="1.6"/><path d="M12 6v3M12 15v3M6 12h3M15 12h3"/>'),
+  base: IC('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>'),
 };
 const MENU = () => [
-  ['Acompanhamento'],
-  ['#/painel', 'Painel', 'painel'],
+  ['Dashboard e Relatório'],
+  ['#/painel', 'Visão geral', 'painel'],
+  ['#/eventos', 'Missões e eventos', 'mapa'],
+  ...(ehGestor() ? [['#/relatorio', 'Gerar relatório', 'relatorio']] : []),
+  ['Agenda FN-SUS'],
+  ['#/agenda', 'Agenda FN-SUS', 'agenda'],
+  ['Planejamento e Monitoramento'],
   ['#/pautas', 'Pautas da Diretoria', 'pautas'],
   ...(ehGestor() ? [['#/reuniao', 'Reunião de Gestão', 'reuniao']] : []),
-  ['#/tarefas', 'Tarefas e ações', 'tarefas'],
-  ['#/agenda', 'Agenda institucional', 'agenda'],
-  ['Pessoas'],
-  ['#/rh', S.me.perfil === 'profissional' ? 'Meus dados' : 'Recursos humanos', 'rh'],
+  ['#/tarefas', 'Ações e atividades', 'tarefas'],
+  ['#/prioritarias', 'Ações prioritárias', 'prioridade'],
+  ['#/instrumentos', 'Contratos, compras e TED', 'contrato'],
+  ['Recursos Humanos'],
+  ['#/rh', S.me.perfil === 'profissional' ? 'Meus dados' : 'Cadastro da equipe', 'rh'],
   ...(ehGestor() ? [['#/pessoas', 'Gestão de pessoas', 'pessoas']] : []),
   ['#/sobreaviso', 'Sobreaviso (quinzenas)', 'sobreaviso'],
   ['#/escalas', 'Escala diária / recesso', 'escalas'],
   ['#/ferias', 'Férias e afastamentos', 'ferias'],
-  ['Operações'],
-  ['#/alertas', 'Alerta de desastres', 'alertas'],
+  ['#/calendario', 'Calendário da equipe', 'calendario'],
+  ['Núcleos'],
+  ...NUCLEOS_MENU.map((sg) => unidadePorSigla(sg)).filter(Boolean).map((u) => [`#/nucleos/${u.id}`, u.sigla, 'nucleo']),
+  ['Bases Regionais'],
+  ['#/bases', 'Mapa e fichas das bases', 'base'],
   ...(ehGestor() ? [['Administração'], ['#/usuarios', 'Usuários e acessos', 'usuarios']] : []),
   ...(S.me.perfil === 'admin' ? [['#/unidades', 'Núcleos, bases e feriados', 'unidades']] : []),
   ...(ehGlobal() ? [['#/importar', 'Importar planilhas', 'importar'], ['#/auditoria', 'Auditoria', 'auditoria']] : []),
@@ -286,7 +305,7 @@ const ROTAS = [
   [/^#\/usuarios$/, telaUsuarios],
   [/^#\/unidades$/, telaUnidades],
   [/^#\/auditoria$/, telaAuditoria],
-  [/^#\/alertas$/, telaAlertas],
+  [/^#\/alertas$/, () => { location.hash = '#/bases'; }],
   [/^#\/pessoas$/, telaGestaoPessoas],
   [/^#\/sobreaviso$/, telaSobreaviso],
   [/^#\/agenda$/, telaAgenda],
@@ -294,15 +313,27 @@ const ROTAS = [
   [/^#\/pautas\/(\d+)$/, telaPauta],
   [/^#\/reuniao$/, telaReuniao],
   [/^#\/importar$/, telaImportar],
+  [/^#\/eventos$/, telaEventos],
+  [/^#\/bases$/, telaBases],
+  [/^#\/bases\/(\d+)$/, telaBase],
+  [/^#\/nucleos\/(\d+)$/, telaNucleo],
+  [/^#\/prioritarias$/, telaPrioritarias],
+  [/^#\/instrumentos$/, telaInstrumentos],
+  [/^#\/calendario$/, telaCalendario],
+  [/^#\/agenda\/calendario$/, telaAgendaCalendario],
+  [/^#\/relatorio$/, telaRelatorio],
 ];
 async function navegar() {
   if (!S.me) return;
   const h = location.hash.split('?')[0] || '#/painel';
-  $$('.lateral nav a').forEach((a) => a.classList.toggle('ativo', h.startsWith(a.getAttribute('href'))));
+  $$('.lateral nav a').forEach((a) => { const hr = a.getAttribute('href'); a.classList.toggle('ativo', h === hr || h.startsWith(hr + '/')); });
   const r = ROTAS.find(([re]) => re.test(h));
   if (!r) { location.hash = '#/painel'; return; }
-  const c = $('#conteudo');
+  // Cada navegação desenha num quadro novo: uma tela que termina de carregar depois não sobrescreve a atual
+  const c = document.createElement('div');
+  c.className = 'tela';
   c.innerHTML = '<p class="sub">Carregando…</p>';
+  $('#conteudo').replaceChildren(c);
   try { await r[1](c, ...h.match(r[0]).slice(1)); }
   catch (e) {
     if (e.status === 401) { S.me = null; return telaLogin(); }
@@ -345,7 +376,8 @@ const addDias = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDa
 const DIAS_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 // Cores dos gráficos: série principal e paleta de composição (ordem fixa por situação)
 const COR = { serie: '#257de0', em_andamento: '#257de0', pendente: '#f47230', concluido: '#00b894', cancelado: '#9aa5b1',
-  a_fazer: '#f47230', bloqueada: '#dc3c3d', concluida: '#00b894', cancelada: '#9aa5b1' };
+  a_fazer: '#f47230', bloqueada: '#dc3c3d', concluida: '#00b894', cancelada: '#9aa5b1',
+  iniciada: '#7fb3ef', aguardando: '#fbb315', sem_status: '#c3cad3' };
 const ICONE = {
   alerta: '<svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17h.01"/></svg>',
   relogio: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
@@ -358,10 +390,11 @@ const ICONE = {
 async function telaPainel(c) {
   const un = ehGlobal() ? qs().get('unidade_id') : '';
   const hoje = hojeISO(), fim14 = addDias(hoje, 13), fim30 = addDias(hoje, 29);
-  const [d, x, g, profs, quadro] = await Promise.all([
+  const [d, x, g, profs, quadro, eventos] = await Promise.all([
     D.painel(un), D.painelExtra(un).catch(() => null), D.painelGraficos(un, hoje, fim30),
     ehGlobal() ? D.profissionais().catch(() => []) : Promise.resolve([]),
     ehGlobal() && !un ? D.quadro().catch(() => []) : Promise.resolve([]),
+    D.eventos().catch(() => []),
   ]);
   const st = Object.fromEntries(d.tarefas.map((t) => [t.status, t.n]));
   const totTarefas = Object.values(st).reduce((a, b) => a + b, 0);
@@ -424,14 +457,14 @@ async function telaPainel(c) {
   const al = [];
   const add = (n, txt, href, nivel = 'serio', icone = 'alerta') => n && al.push({ n, txt, href, nivel, icone });
   add(atrasadas, atrasadas === 1 ? 'pauta atrasada' : 'pautas atrasadas', '#/pautas?alerta=atrasada', 'critico', 'relogio');
-  add(d.tarefas_atrasadas, d.tarefas_atrasadas === 1 ? 'tarefa atrasada' : 'tarefas atrasadas', '#/tarefas?atrasadas=1', 'critico', 'relogio');
+  add(d.tarefas_atrasadas, d.tarefas_atrasadas === 1 ? 'ação vencida' : 'ações vencidas', '#/tarefas?atrasadas=1', 'critico', 'relogio');
   add(diasBaixos.length, diasBaixos.length === 1 ? 'dia abaixo da cobertura mínima (14 dias)' : 'dias abaixo da cobertura mínima (14 dias)', '#/escalas', 'critico');
   add(semFocal, semFocal === 1 ? 'pauta sem ponto focal' : 'pautas sem ponto focal', '#/pautas?alerta=sem_focal', 'serio', 'pessoa');
   add(vagasAbertas, vagasAbertas === 1 ? 'vaga de sobreaviso em aberto' : 'vagas de sobreaviso em aberto', '#/sobreaviso', 'serio', 'escudo');
   add(conflitos, conflitos === 1 ? 'pessoa escalada no sobreaviso durante as férias' : 'pessoas escaladas no sobreaviso durante as férias', '#/sobreaviso', 'serio', 'escudo');
   add(semana, semana === 1 ? 'pauta vence em 7 dias' : 'pautas vencem em 7 dias', '#/pautas?alerta=semana', 'aviso', 'relogio');
   if (ehGestor()) add(d.ferias_pendentes, d.ferias_pendentes === 1 ? 'pedido de férias aguardando análise' : 'pedidos de férias aguardando análise', '#/ferias?status=solicitada', 'aviso', 'cal');
-  add(st.bloqueada, st.bloqueada === 1 ? 'tarefa bloqueada' : 'tarefas bloqueadas', '#/tarefas?status=bloqueada', 'aviso');
+  add(st.bloqueada, st.bloqueada === 1 ? 'ação bloqueada' : 'ações bloqueadas', '#/tarefas?status=bloqueada', 'aviso');
   add(pendRH, pendRH === 1 ? 'cadastro de RH com pendência' : 'cadastros de RH com pendência', '#/rh?conferir=1', 'info', 'pessoa');
   const NIVEL = { critico: 'Crítico', serio: 'Importante', aviso: 'Atenção', info: 'Conferir' };
 
@@ -471,6 +504,19 @@ async function telaPainel(c) {
       <span class="d-sub">ações neste mês</span><span class="d-rodape">Missões, eventos e cursos</span></a>`}
   </div>
 
+  ${eventos.length || ehGlobal() ? `<div class="grade mapa-grade painel-mapa">
+    <div class="cartao"><div class="topo" style="margin:0"><h2 style="margin:0">Onde a FN-SUS está atuando</h2><a class="botao sec peq" href="#/eventos">Missões e eventos ›</a></div>
+      <p class="sub">Situação mais grave por estado e bases regionais.</p>
+      ${Mapa.svg({ estados: Mapa.estadosPorSituacao(eventos), marcadores: S.unidades.filter((u) => u.tipo === 'base_regional' && u.ativa && u.latitude != null)
+        .map((u) => ({ lat: u.latitude, lon: u.longitude, rotulo: u.sigla, cor: '#0f7e86', href: `#/bases/${u.id}`, dica: `${u.nome} — ${u.cidade || ''}` })) })}${Mapa.legenda()}</div>
+    <div class="cartao"><h2>Missões e eventos em acompanhamento</h2>
+      <div class="grade-mini">${Mapa.STATUS.slice(0, 4).map(([k, n, cor]) => `<a class="mini-num" href="#/eventos"><b style="color:${cor}">${eventos.filter((e) => e.status === k).length}</b><span>${n}</span></a>`).join('')}</div>
+      ${eventos.length ? `<ul class="lista-ev">${eventos.slice(0, 8).map((e) => `<li><a href="#/bases/${e.unidade_id}">${Mapa.etiqueta(e.status)}<b>${esc(e.local)} · ${esc(e.uf)}</b>
+        <small>${esc(e.tipo_evento || '')}${e.tipo_evento ? ' · ' : ''}${esc(e.unidade_sigla || '')} · ${esc(periodoEvento(e))}</small></a></li>`).join('')}</ul>
+        ${eventos.length > 8 ? `<p><a href="#/eventos">Ver todos os ${eventos.length} eventos ›</a></p>` : ''}`
+      : '<p class="vazio">Nenhum evento em acompanhamento. As bases registram os eventos em <a href="#/bases">Bases Regionais</a>.</p>'}</div>
+  </div>` : ''}
+
   <div class="grade graficos">
     <div class="cartao largo2"><div class="cab-graf"><div><h2>Presença da equipe — próximos 14 dias</h2>
       <p class="sub">Pessoas trabalhando, de plantão/sobreaviso ou em missão em cada dia${minUtil ? '. O traço marca a cobertura mínima' : ''}. Passe o mouse sobre um dia para ver detalhes.</p></div></div>
@@ -506,8 +552,8 @@ async function telaPainel(c) {
       : `<p class="vazio">Nenhuma missão, evento ou curso agendado. <a href="#/agenda">Abrir a agenda</a></p>`}
     </div>
 
-    ${totTarefas ? `<div class="cartao"><h2>Tarefas e ações</h2>
-      ${G.composicao(['a_fazer', 'em_andamento', 'bloqueada', 'concluida'].map((k) => ({ rotulo: ROTULOS.status[k], valor: st[k] || 0, cor: COR[k] })))}
+    ${totTarefas ? `<div class="cartao"><h2>Ações e atividades</h2>
+      ${G.composicao(['a_fazer', 'iniciada', 'em_andamento', 'aguardando', 'bloqueada', 'concluida', 'sem_status'].filter((k) => st[k]).map((k) => ({ rotulo: ROTULOS.status[k], valor: st[k] || 0, cor: COR[k] })))}
       ${d.tarefas_criticas.length ? `<h3>Prioridades e atrasos</h3><ul class="lista-simples">${d.tarefas_criticas.slice(0, 5).map((t) => `<li><a href="#/tarefas/${t.id}">${esc(t.titulo)}</a>
         <span class="sub"> · ${esc(t.unidade_sigla)} · ${dataBR(t.prazo)}</span> ${t.prazo && t.prazo < d.data ? etq('atraso', 'Atrasada') : ''}</li>`).join('')}</ul>` : ''}</div>` : ''}
   </div>
@@ -525,63 +571,108 @@ async function telaPainel(c) {
 // ---------- tarefas ----------
 async function camposTarefa(t = {}) {
   const us = await usuariosAtribuiveis();
+  const nomes = await nomesPessoas().catch(() => []);
+  const uos = await D.uosTarefas().catch(() => []);
   return [
-    { nome: 'titulo', rotulo: 'Título', obrigatorio: true, largo: true },
+    { nome: 'titulo', rotulo: 'Demanda / título', obrigatorio: true, largo: true },
     { nome: 'descricao', rotulo: 'Descrição / objetivo', tipo: 'textarea', largo: true },
-    { nome: 'tipo', rotulo: 'Tipo', tipo: 'select', opcoes: opts(ROTULOS.tipoTarefa), vazio: false, valor: 'tarefa' },
-    ...(ehGlobal() ? [{ nome: 'unidade_id', rotulo: 'Unidade', tipo: 'select', opcoes: optUnidades(), obrigatorio: true }] : []),
-    { nome: 'responsavel_id', rotulo: 'Responsável', tipo: 'select', vazio: 'Sem responsável', opcoes: us.map((u) => ({ value: u.id, label: u.nome + (ehGlobal() && u.unidade_nome ? ' (' + u.unidade_nome + ')' : '') })) },
+    { nome: 'tipo', rotulo: 'Tipo', tipo: 'select', opcoes: opts(ROTULOS.tipoTarefa), vazio: false, valor: 'acao' },
+    ...(ehGlobal() ? [{ nome: 'unidade_id', rotulo: 'Núcleo / unidade', tipo: 'select', opcoes: optUnidades(), obrigatorio: true }] : []),
+    { nome: 'uo', rotulo: 'UO responsável', tipo: 'lista', sugestoes: uos, ajuda: 'Área dentro do núcleo (ex.: Prontidão, Planejamento, Governança)' },
+    { nome: 'uo_apoio', rotulo: 'UO / núcleo de apoio', tipo: 'lista', sugestoes: uos },
+    { nome: 'responsavel_texto', rotulo: 'Responsável (nome)', tipo: 'lista', sugestoes: nomes },
+    { nome: 'responsavel_id', rotulo: 'Usuário responsável no sistema', tipo: 'select', vazio: 'Nenhum', opcoes: us.map((u) => ({ value: u.id, label: u.nome + (ehGlobal() && u.unidade_nome ? ' (' + u.unidade_nome + ')' : '') })),
+      ajuda: 'Opcional: quem pode atualizar pelo login' },
+    { nome: 'corresponsaveis', rotulo: 'Corresponsáveis', largo: true },
     { nome: 'prioridade', rotulo: 'Prioridade', tipo: 'select', opcoes: opts(ROTULOS.prioridade), vazio: false, valor: 'media' },
     { nome: 'status', rotulo: 'Situação', tipo: 'select', opcoes: opts(ROTULOS.status), vazio: false, valor: 'a_fazer' },
+    { nome: 'prioritaria', rotulo: 'Ação prioritária', tipo: 'checkbox' },
     { nome: 'progresso', rotulo: 'Progresso (%)', tipo: 'number', extra: 'min="0" max="100" step="5"', valor: 0 },
     { nome: 'data_inicio', rotulo: 'Início', tipo: 'date' },
-    { nome: 'prazo', rotulo: 'Prazo', tipo: 'date' },
+    { nome: 'prazo', rotulo: 'Prazo (data)', tipo: 'date' },
+    { nome: 'prazo_texto', rotulo: 'Prazo (texto)', tipo: 'lista', sugestoes: ['Não se aplica', 'Contínuo', 'Mensal', 'Semanal', 'A definir'], ajuda: 'Use quando não houver data (ex.: Não se aplica)' },
+    { nome: 'periodicidade', rotulo: 'Periodicidade (rotinas)', tipo: 'lista', sugestoes: ['Diária', 'Semanal', 'Quinzenal', 'Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual', 'Sob demanda'] },
+    { nome: 'terceiros', rotulo: 'Terceiros envolvidos', largo: true },
+    { nome: 'pontos_criticos', rotulo: 'Pontos críticos', tipo: 'textarea', largo: true },
+    { nome: 'observacoes', rotulo: 'Observações', tipo: 'textarea', largo: true },
   ];
 }
 async function novaTarefa() {
   const valores = ehGlobal() ? { unidade_id: qs().get('unidade_id') || S.me.unidade_id } : {};
-  const r = await formulario('Nova tarefa / ação', await camposTarefa(), valores, { enviar: (d) => D.criarTarefa(d) });
+  const r = await formulario('Nova ação / atividade', await camposTarefa(), valores, { enviar: (d) => D.criarTarefa(d) });
   if (r) { aviso('Registrada com sucesso'); location.hash = '#/tarefas/' + r.id; }
 }
+const UO_SIGLAS = { 'assessoria de projetos parcerias convenios e acompanhamento orcamentario e financeiro': 'APPCAOF', 'gestao de dados e informacoes': 'GDI',
+  'logistica infraestrutura e seguranca': 'LIS', 'gestao de voluntariado recrutamento selecao e acionamento': 'GV', 'divisao de gestao tecnica e administrativa recursos humanos': 'DGTA',
+  'nucleo de governanca planejamento e prontidao': 'NGPP', 'planejamento e monitoramento': 'Planej. e Monitoramento' };
+const uoCurta = (uo) => (uo ? UO_SIGLAS[norm(uo)] || uo : '');
+const uoHTML = (uo) => (uo && UO_SIGLAS[norm(uo)] ? `<span title="${esc(uo)}">${esc(UO_SIGLAS[norm(uo)])}</span>` : esc(uo || '—'));
 async function telaTarefas(c) {
   const q = qs();
-  const lista = await D.tarefas(filtros());
+  const f = filtros();
+  const lista = await D.tarefas(f);
+  const base = f.status || f.uo ? await D.tarefas({ ...f, status: '', uo: '' }) : lista;
+  const uos = [...new Set(base.map((t) => t.uo).filter(Boolean))].sort();
   const sel = (nome, obj, rot) => `<div class="campo"><label>${rot}</label><select data-filtro="${nome}"><option value="">Todos</option>${
-    Object.entries(obj).map(([k, v]) => `<option value="${k}" ${q.get(nome) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`;
-  c.innerHTML = `<div class="topo"><div><h1>Tarefas e ações</h1><p class="sub">Registre e atualize as atividades para acompanhamento da Direção.</p></div>
-    <div class="acoes"><button data-nova>+ Nova tarefa / ação</button><button class="sec" data-csv>Exportar CSV</button></div></div>
-  <div class="filtros">${filtroUnidadeHTML(q.get('unidade_id'))}${sel('status', ROTULOS.status, 'Situação')}${sel('prioridade', ROTULOS.prioridade, 'Prioridade')}${sel('tipo', ROTULOS.tipoTarefa, 'Tipo')}
-    <div class="campo"><label>Buscar</label><input data-filtro="busca" value="${esc(q.get('busca') || '')}" placeholder="Título ou descrição"></div>
+    Object.entries(obj).map(([k, v]) => `<option value="${esc(k)}" ${q.get(nome) === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>`;
+  // Resumo UO × situação (como a aba "Resumo" da Matriz)
+  const STS = Object.keys(ROTULOS.status).filter((k) => base.some((t) => t.status === k));
+  const linhasUO = [...new Set(base.map((t) => t.uo || '(sem UO)'))].sort((a, b) => base.filter((t) => (t.uo || '(sem UO)') === b).length - base.filter((t) => (t.uo || '(sem UO)') === a).length);
+  const resumo = base.length > 5 && uos.length ? `<details class="cartao" ${f.uo || f.status ? '' : 'open'}><summary><h2>Resumo por UO e situação (${base.length})</h2></summary>
+    <div class="tabela-wrap" style="margin-top:10px"><table class="resumo-uo"><thead><tr><th>UO responsável</th>${STS.map((k) => `<th>${esc(ROTULOS.status[k])}</th>`).join('')}<th>Total</th></tr></thead>
+    <tbody>${linhasUO.map((uo) => { const l = base.filter((t) => (t.uo || '(sem UO)') === uo); return `<tr><td><b>${uoHTML(uo)}</b>${UO_SIGLAS[norm(uo)] ? `<div class="sub" style="margin:0;font-size:.75rem">${esc(uo)}</div>` : ''}</td>${STS.map((k) => { const n = l.filter((t) => t.status === k).length;
+      return `<td>${n ? `<a href="#" data-uo="${esc(uo === '(sem UO)' ? '' : uo)}" data-st="${k}">${n}</a>` : '<span class="sub">·</span>'}</td>`; }).join('')}<td><b>${l.length}</b></td></tr>`; }).join('')}
+    <tr class="total"><td>Total</td>${STS.map((k) => `<td>${base.filter((t) => t.status === k).length}</td>`).join('')}<td>${base.length}</td></tr></tbody></table></div>
+    ${G.composicao(STS.map((k) => ({ rotulo: ROTULOS.status[k], valor: base.filter((t) => t.status === k).length, cor: COR[k] })))}</details>` : '';
+  c.innerHTML = `<div class="topo"><div><h1>Ações e atividades</h1><p class="sub">Matriz de ações, atividades e rotinas dos núcleos — atualize a situação para acompanhamento da Direção.</p></div>
+    <div class="acoes"><button data-nova>+ Nova ação / atividade</button><button class="sec" data-csv>Exportar CSV</button></div></div>
+  ${resumo}
+  <div class="filtros">${filtroUnidadeHTML(q.get('unidade_id'))}${uos.length ? sel('uo', Object.fromEntries(uos.map((u) => [u, u])), 'UO responsável') : ''}${sel('status', ROTULOS.status, 'Situação')}${sel('tipo', ROTULOS.tipoTarefa, 'Tipo')}${sel('prioridade', ROTULOS.prioridade, 'Prioridade')}
+    <div class="campo"><label>Buscar</label><input data-filtro="busca" value="${esc(q.get('busca') || '')}" placeholder="Demanda, responsável, observação"></div>
     <div class="check"><label><input type="checkbox" data-filtro="minhas" ${q.get('minhas') ? 'checked' : ''}> Sob minha responsabilidade</label>
-    <label><input type="checkbox" data-filtro="atrasadas" ${q.get('atrasadas') ? 'checked' : ''}> Somente atrasadas</label></div></div>
-  <div class="tabela-wrap"><table><thead><tr><th>Tarefa / ação</th>${ehGlobal() ? '<th>Unidade</th>' : ''}<th>Responsável</th><th>Prioridade</th><th>Situação</th><th>Progresso</th><th>Prazo</th><th>Última atualização</th></tr></thead>
-  <tbody>${lista.map((t) => `<tr class="clicavel" data-id="${t.id}"><td><b>${esc(t.titulo)}</b><div class="sub" style="margin:0">${ROTULOS.tipoTarefa[t.tipo] || esc(t.tipo)}</div></td>
-    ${ehGlobal() ? `<td>${esc(t.unidade_sigla || t.unidade_nome)}</td>` : ''}<td>${esc(t.responsavel_nome || '—')}</td>
-    <td>${etq(t.prioridade, ROTULOS.prioridade[t.prioridade])}</td><td>${etq(t.status, ROTULOS.status[t.status])}</td>
-    <td>${barra(t.progresso)}</td><td>${dataBR(t.prazo)} ${t.atrasada ? etq('atraso', 'Atrasada') : ''}</td><td>${dataHoraBR(t.ultima_atualizacao || t.atualizado_em)}</td></tr>`).join('')
-    || `<tr><td colspan="8" class="vazio">Nenhuma tarefa encontrada.</td></tr>`}</tbody></table></div>`;
+    <label><input type="checkbox" data-filtro="atrasadas" ${q.get('atrasadas') ? 'checked' : ''}> Somente vencidas</label>
+    <label><input type="checkbox" data-filtro="prioritarias" ${q.get('prioritarias') ? 'checked' : ''}> Somente prioritárias</label></div></div>
+  <p class="sub">${lista.length} registro(s)</p>
+  <div class="tabela-wrap"><table><thead><tr><th>Demanda</th>${ehGlobal() ? '<th>Núcleo</th>' : ''}<th>UO</th><th>Responsável</th><th>Situação</th><th>Prazo</th><th>Observações</th><th>Atualização</th></tr></thead>
+  <tbody>${lista.map((t) => `<tr class="clicavel" data-id="${t.id}"><td><b>${esc(t.titulo)}</b><div class="sub" style="margin:0">${ROTULOS.tipoTarefa[t.tipo] || esc(t.tipo)}${t.periodicidade ? ' · ' + esc(t.periodicidade) : ''}
+      ${t.prioritaria ? etq('critica', 'Prioritária') : ['alta', 'critica'].includes(t.prioridade) ? etq(t.prioridade, ROTULOS.prioridade[t.prioridade]) : ''}</div></td>
+    ${ehGlobal() ? `<td>${esc(t.unidade_sigla || t.unidade_nome)}</td>` : ''}<td>${uoHTML(t.uo)}${t.uo_apoio ? `<div class="sub" style="margin:0">apoio: ${uoHTML(t.uo_apoio)}</div>` : ''}</td>
+    <td>${esc(t.responsavel_nome || '—')}${t.corresponsaveis ? `<div class="sub" style="margin:0">${esc(t.corresponsaveis)}</div>` : ''}</td>
+    <td>${etq(t.status, ROTULOS.status[t.status] || t.status)}${t.progresso ? `<div style="margin-top:4px">${barra(t.progresso)}</div>` : ''}</td>
+    <td>${t.prazo ? dataBR(t.prazo) : esc(t.prazo_texto || '—')} ${t.atrasada ? etq('atraso', 'Vencida') : ''}</td>
+    <td class="obs">${esc((t.observacoes || t.pontos_criticos || '').slice(0, 140))}${(t.observacoes || '').length > 140 ? '…' : ''}</td>
+    <td>${dataHoraBR(t.ultima_atualizacao || t.atualizado_em)}</td></tr>`).join('')
+    || `<tr><td colspan="8" class="vazio">Nenhuma ação encontrada.</td></tr>`}</tbody></table></div>`;
   ligarFiltros(c);
+  $$('[data-uo]', c).forEach((a) => (a.onclick = (e) => { e.preventDefault(); setQs({ uo: a.dataset.uo, status: a.dataset.st }); }));
   $('[data-nova]', c).onclick = tentar(novaTarefa);
-  $('[data-csv]', c).onclick = () => baixarCSV('tarefas', lista, [['id', 'Nº'], ['titulo', 'Título'], [(t) => ROTULOS.tipoTarefa[t.tipo], 'Tipo'],
-    ['unidade_nome', 'Unidade'], ['responsavel_nome', 'Responsável'], [(t) => ROTULOS.prioridade[t.prioridade], 'Prioridade'],
-    [(t) => ROTULOS.status[t.status], 'Situação'], ['progresso', 'Progresso (%)'], ['data_inicio', 'Início'], ['prazo', 'Prazo'],
-    ['concluida_em', 'Concluída em'], [(t) => (t.atrasada ? 'Sim' : 'Não'), 'Atrasada'], [(t) => dataHoraBR(t.ultima_atualizacao || t.atualizado_em), 'Última atualização']]);
+  $('[data-csv]', c).onclick = () => baixarCSV('acoes-atividades', lista, [['id', 'Nº'], ['unidade_sigla', 'Núcleo'], ['uo', 'UO responsável'], ['uo_apoio', 'UO/Núcleo apoio'],
+    ['titulo', 'Demandas'], [(t) => ROTULOS.tipoTarefa[t.tipo], 'Tipo'], ['responsavel_nome', 'Responsável'], ['corresponsaveis', 'Corresponsável'],
+    [(t) => (t.prazo ? dataBR(t.prazo) : t.prazo_texto || ''), 'Prazo'], [(t) => ROTULOS.status[t.status], 'Status'], ['terceiros', 'Terceiros'],
+    [(t) => dataHoraBR(t.ultima_atualizacao || t.atualizado_em), 'Atualização'], ['pontos_criticos', 'Pontos Críticos'], ['observacoes', 'Observações'],
+    ['periodicidade', 'Periodicidade'], [(t) => (t.prioritaria ? 'Sim' : 'Não'), 'Prioritária'], [(t) => ROTULOS.prioridade[t.prioridade], 'Prioridade'], ['progresso', 'Progresso (%)']]);
   $$('tr[data-id]', c).forEach((tr) => (tr.onclick = () => (location.hash = '#/tarefas/' + tr.dataset.id)));
 }
 async function telaTarefa(c, id) {
   const t = await D.tarefa(id);
-  c.innerHTML = `<p><a href="#/tarefas">← Tarefas e ações</a></p>
+  c.innerHTML = `<p><a href="#/tarefas">← Ações e atividades</a></p>
   <div class="topo"><div><h1>${esc(t.titulo)}</h1><p class="sub">${ROTULOS.tipoTarefa[t.tipo] || ''} · ${esc(t.unidade_nome)} · criada por ${esc(t.criado_por_nome || '—')} em ${dataHoraBR(t.criado_em)}</p></div>
     <div class="acoes">${t.pode_editar ? '<button class="sec" data-editar>Editar</button>' : ''}${t.pode_excluir ? '<button class="perigo" data-excluir>Excluir</button>' : ''}</div></div>
   <div class="cartao"><dl class="dados">
     <div><dt>Situação</dt><dd>${etq(t.status, ROTULOS.status[t.status])}</dd></div>
-    <div><dt>Prioridade</dt><dd>${etq(t.prioridade, ROTULOS.prioridade[t.prioridade])}</dd></div>
+    <div><dt>Prioridade</dt><dd>${etq(t.prioridade, ROTULOS.prioridade[t.prioridade])}${t.prioritaria ? ' ' + etq('critica', 'Prioritária') : ''}</dd></div>
+    <div><dt>UO responsável</dt><dd>${esc(t.uo || '—')}${t.uo_apoio ? ` · apoio: ${esc(t.uo_apoio)}` : ''}</dd></div>
     <div><dt>Responsável</dt><dd>${esc(t.responsavel_nome || '—')}</dd></div>
+    ${t.corresponsaveis ? `<div><dt>Corresponsáveis</dt><dd>${esc(t.corresponsaveis)}</dd></div>` : ''}
+    ${t.terceiros ? `<div><dt>Terceiros</dt><dd>${esc(t.terceiros)}</dd></div>` : ''}
+    ${t.periodicidade ? `<div><dt>Periodicidade</dt><dd>${esc(t.periodicidade)}</dd></div>` : ''}
     <div><dt>Progresso</dt><dd>${barra(t.progresso)}</dd></div>
     <div><dt>Início</dt><dd>${dataBR(t.data_inicio)}</dd></div>
-    <div><dt>Prazo</dt><dd>${dataBR(t.prazo)} ${t.prazo && t.prazo < hojeISO() && !['concluida', 'cancelada'].includes(t.status) ? etq('atraso', 'Atrasada') : ''}</dd></div>
+    <div><dt>Prazo</dt><dd>${t.prazo ? dataBR(t.prazo) : esc(t.prazo_texto || '—')} ${t.prazo && t.prazo < hojeISO() && !['concluida', 'cancelada'].includes(t.status) ? etq('atraso', 'Atrasada') : ''}</dd></div>
     ${t.concluida_em ? `<div><dt>Concluída em</dt><dd>${dataBR(t.concluida_em)}</dd></div>` : ''}
-  </dl>${t.descricao ? `<p style="white-space:pre-wrap;margin-top:16px">${esc(t.descricao)}</p>` : ''}</div>
+  </dl>${t.descricao ? `<p style="white-space:pre-wrap;margin-top:16px">${esc(t.descricao)}</p>` : ''}
+  ${t.pontos_criticos ? `<h3>Pontos críticos</h3><p style="white-space:pre-wrap">${esc(t.pontos_criticos)}</p>` : ''}
+  ${t.observacoes ? `<h3>Observações</h3><p style="white-space:pre-wrap">${esc(t.observacoes)}</p>` : ''}</div>
   <div class="grade duas">
     <div class="cartao"><h2>Registrar andamento</h2><form data-andamento>
       <div class="campo"><label>O que foi feito / situação atual *</label><textarea name="texto" required></textarea></div>
@@ -600,7 +691,7 @@ async function telaTarefa(c, id) {
   });
   const ed = $('[data-editar]', c);
   if (ed) ed.onclick = tentar(async () => {
-    const r = await formulario('Editar tarefa / ação', await camposTarefa(t), t, { enviar: (d) => D.editarTarefa(id, d).then(() => true) });
+    const r = await formulario('Editar ação / atividade', await camposTarefa(t), t, { enviar: (d) => D.editarTarefa(id, d).then(() => true) });
     if (r) { aviso('Alterações salvas'); navegar(); }
   });
   const ex = $('[data-excluir]', c);
@@ -1174,8 +1265,8 @@ async function telaAgenda(c) {
         Object.keys(ROTULOS.agendaTipo).map((k) => `<td>${l.filter((a) => a.tipo === k).length || ''}</td>`).join('')}<td><b>${l.length || ''}</b></td></tr>`; }).join('')}
     <tr><td><b>Total</b></td>${Object.keys(ROTULOS.agendaStatus).map((k) => `<td><b>${st[k]}</b></td>`).join('')}${Object.keys(ROTULOS.agendaTipo).map((k) => `<td><b>${lista.filter((a) => a.tipo === k).length}</b></td>`).join('')}<td><b>${lista.length}</b></td></tr>
     </tbody></table></div></div>`;
-  c.innerHTML = `<div class="topo"><div><h1>Agenda institucional</h1><p class="sub">Missões, eventos e cursos da Força Nacional do SUS</p></div>
-    <div class="acoes"><button data-nova>+ Nova ação</button><button class="sec" data-csv>Exportar CSV</button><button class="sec" data-imprimir>Imprimir</button></div></div>
+  c.innerHTML = `<div class="topo"><div><h1>Agenda FN-SUS</h1><p class="sub">Missões, eventos e cursos da Força Nacional do SUS</p></div>
+    <div class="acoes"><button data-nova>+ Nova ação</button><a class="botao sec" href="#/agenda/calendario">Ver calendário do mês</a><button class="sec" data-csv>Exportar CSV</button><button class="sec" data-imprimir>Imprimir</button></div></div>
   <div class="filtros">
     <div class="campo"><label>Ano</label><select data-filtro="ano">${anos.map((a) => `<option ${a === ano ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
     <div class="campo"><label>Mês</label><select data-filtro="mes"><option value="">Ano inteiro</option>${MESES.map((m, i) => `<option value="${i + 1}" ${mes === String(i + 1) ? 'selected' : ''}>${m}</option>`).join('')}<option value="sem" ${mes === 'sem' ? 'selected' : ''}>Sem data definida</option></select></div>
@@ -1386,7 +1477,8 @@ async function telaImportar(c) {
     <li><b>Escala de Sobreaviso</b> do ano — abas de Campo, Diretoria, Bases Regionais e Férias do Período</li>
     <li><b>Escala de Recesso e Sobreaviso das Bases</b> — grade dia a dia (R, T, P, F), coberturas mínimas e feriados</li>
     <li><b>Agenda Institucional</b> — abas dos meses e "Histórico"</li>
-    <li><b>Pautas acompanhadas pela Diretoria</b> — aba "PAUTAS GERAIS"</li></ul>
+    <li><b>Pautas acompanhadas pela Diretoria</b> — aba "PAUTAS GERAIS"</li>
+    <li><b>Matriz de ações e atividades</b> (ex.: Matriz FN-SUS NGPP) — aba "Matriz"</li></ul>
     <p class="sub" style="margin:0">Dica: importe primeiro as planilhas de <b>Recursos Humanos</b>, para o sistema reconhecer os nomes das outras planilhas. Pode importar de novo depois: o sistema atualiza o que já existe em vez de duplicar.</p></div>
   <div class="cartao"><label>Escolha um ou mais arquivos .xlsx</label><input type="file" accept=".xlsx" multiple data-arquivo>
     <div data-resultado style="margin-top:14px"></div></div>`;
@@ -1440,14 +1532,6 @@ async function cartaoFeriados(c) {
       { nome: 'cobertura_fim_semana', rotulo: 'Fim de semana / feriado', tipo: 'number', extra: 'min="0"' }], par, { enviar: (d) => D.salvarParametros(d).then(() => true) });
     if (r) navegar();
   });
-}
-
-// ---------- alerta de desastres (módulo reservado) ----------
-async function telaAlertas(c) {
-  c.innerHTML = `<h1>Alerta de desastres</h1><p class="sub">Módulo de preenchimento pelas bases regionais.</p>
-  <div class="cartao"><p><b>Em construção.</b> Este espaço já está reservado no menu e nas permissões: as bases regionais
-  terão acesso para registrar e atualizar alertas, e a Direção acompanhará tudo pelo painel.</p>
-  <p class="sub">O formulário será montado conforme o modelo de alerta que será apresentado.</p></div>`;
 }
 
 iniciar();
