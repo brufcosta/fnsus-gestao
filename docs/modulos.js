@@ -9,9 +9,6 @@ const ROTULOS2 = {
   sitInstr: { planejamento: 'Planejamento', em_tramitacao: 'Em tramitação', vigente: 'Vigente', em_execucao: 'Em execução', aguardando: 'Aguardando terceiros', concluido: 'Concluído', encerrado: 'Encerrado', suspenso: 'Suspenso', cancelado: 'Cancelado' },
   categoriaDoc: { relatorio: 'Relatório', documento: 'Documento', ata: 'Ata', nota_tecnica: 'Nota técnica', apresentacao: 'Apresentação', boletim: 'Boletim', outro: 'Outro' },
 };
-const TIPOLOGIAS = ['Chuvas intensas e alagamentos', 'Inundação', 'Enxurrada', 'Deslizamento', 'Vendaval', 'Tempestade', 'Ciclone', 'Granizo',
-  'Estiagem', 'Seca', 'Queimadas e incêndios florestais', 'Poluição atmosférica', 'Onda de calor', 'Onda de frio', 'Surto / epidemia',
-  'Desassistência', 'Crise humanitária', 'Evento de massa', 'Acidente com múltiplas vítimas', 'Emergência em saúde indígena'];
 const NUCLEOS_MENU = ['NGPP', 'NMO', 'NGBR', 'NEP'];
 
 const unidadePorSigla = (s) => S.unidades.find((u) => u.sigla === s);
@@ -28,79 +25,12 @@ const tamanhoArq = (n) => (n > 1048576 ? (n / 1048576).toFixed(1).replace('.', '
 // ---------------------------------------------------------------------
 // Eventos e missões
 // ---------------------------------------------------------------------
-function camposEvento(ev = {}) {
-  const unidades = podeMissoes() ? [...optBases(), ...S.unidades.filter((u) => u.tipo !== 'base_regional' && u.ativa).map((u) => ({ value: u.id, label: `${u.sigla} — ${u.nome}` }))]
-    : [{ value: S.me.unidade_id, label: unidadeId(S.me.unidade_id)?.nome || 'Minha unidade' }];
-  return [
-    { nome: 'unidade_id', rotulo: 'Base / unidade que acompanha', tipo: 'select', opcoes: unidades, obrigatorio: true, vazio: false },
-    { nome: 'status', rotulo: 'Situação', tipo: 'select', opcoes: Mapa.STATUS.map(([value, label]) => ({ value, label })), vazio: false, valor: 'acompanhamento' },
-    { nome: 'local', rotulo: 'Local (município, região ou polo)', obrigatorio: true },
-    { nome: 'uf', rotulo: 'UF', tipo: 'select', opcoes: Mapa.UFS.map((u) => ({ value: u, label: `${u} — ${Mapa.nomeUF(u)}` })), obrigatorio: true },
-    { nome: 'tipo_evento', rotulo: 'Tipo de evento', tipo: 'lista', sugestoes: TIPOLOGIAS, largo: true, ajuda: 'Escolha da lista ou escreva (ex.: Chuvas intensas e alagamentos · Ofício nº 545/2026)' },
-    { nome: 'data_inicio', rotulo: 'Início', tipo: 'date' },
-    { nome: 'data_fim', rotulo: 'Término', tipo: 'date' },
-    { nome: 'periodo_texto', rotulo: 'Período (texto livre)', ajuda: 'Opcional. Ex.: 2ª etapa: 22/12/2026 a 04/01/2027 ou A definir' },
-    { nome: 'profissionais', rotulo: 'Profissionais envolvidos', tipo: 'number', extra: 'min="0"' },
-    { nome: 'documento', rotulo: 'Documento de referência', ajuda: 'Ex.: Ofício nº 545/2026 ou processo SEI' },
-    { nome: 'rotulo_descricao', rotulo: 'Título do detalhamento', tipo: 'lista', sugestoes: ['Missão', 'Apoio solicitado pelo município', 'Situação atual', 'Ações em curso'] },
-    { nome: 'descricao', rotulo: 'Detalhamento (um item por linha)', tipo: 'textarea', largo: true },
-    { nome: 'ativo', rotulo: 'Acompanhamento', tipo: 'select', opcoes: [{ value: 'true', label: 'Em acompanhamento' }, { value: 'false', label: 'Encerrado' }], vazio: false, valor: 'true' },
-  ];
-}
-async function formEvento(ev, preset = {}) {
-  const v = ev ? { ...ev, ativo: String(ev.ativo) } : { unidade_id: podeMissoes() ? (S.me.unidade_id && unidadeId(S.me.unidade_id)?.tipo === 'base_regional' ? S.me.unidade_id : '') : S.me.unidade_id, ...preset };
-  const r = await formulario(ev ? 'Editar evento / missão' : 'Novo evento / missão', camposEvento(ev), v, { enviar: (d) => D.salvarEvento(ev?.id, d) });
-  if (r) { aviso('Evento salvo'); navegar(); }
-}
-const cartaoEvento = (ev, acoes = true) => `<div class="ev-cartao">
-  <div class="ev-cab"><b>${esc(ev.local)} · ${esc(ev.uf)}</b>${Mapa.etiqueta(ev.status)}</div>
-  <div class="ev-grade"><div><small>Tipo de evento</small>${esc(ev.tipo_evento || '—')}${ev.documento ? ` · ${esc(ev.documento)}` : ''}</div>
-    <div><small>Período</small>${esc(periodoEvento(ev))}</div>
-    <div><small>Acompanhado por</small>${esc(ev.unidade_nome)}${ev.profissionais ? ` · ${ev.profissionais} profissionais` : ''}</div></div>
-  ${ev.descricao ? `<div class="ev-desc"><small>${esc(ev.rotulo_descricao || 'Detalhamento')}</small>${listaHTML(ev.descricao)}</div>` : ''}
-  <div class="ev-rod"><span class="sub">Atualizado em ${dataHoraBR(ev.atualizado_em)}${ev.ativo ? '' : ' · encerrado'}</span>
-  ${acoes && podeEditarDaUnidade(ev.unidade_id) ? `<span class="acoes"><button class="sec peq" data-ev-ed="${ev.id}">Editar</button>${podeMissoes() || podeGerir(ev.unidade_id) ? `<button class="sec peq" data-ev-ex="${ev.id}">Excluir</button>` : ''}</span>` : ''}</div></div>`;
-function ligarEventos(c, lista) {
-  $$('[data-ev-ed]', c).forEach((b) => (b.onclick = tentar(() => formEvento(lista.find((x) => x.id === Number(b.dataset.evEd))))));
-  $$('[data-ev-ex]', c).forEach((b) => (b.onclick = tentar(async () => {
-    if (!confirm('Excluir este evento? Se ele só terminou, prefira marcar como "Encerrado".')) return;
-    await D.excluirEvento(b.dataset.evEx); aviso('Evento excluído'); navegar();
-  })));
-}
 // Tabelas por base, como no "Monitoramento geral de eventos"
 function tabelasEventosPorBase(lista) {
   const grupos = {};
   lista.forEach((ev) => (grupos[ev.unidade_id] ||= { nome: ev.unidade_tipo === 'base_regional' ? ev.unidade_nome.replace('Base Regional', 'Base') : ev.unidade_nome, ordem: ev.unidade_ordem || 0, l: [] }).l.push(ev));
-  return Object.values(grupos).sort((a, b) => a.ordem - b.ordem).map((g) => `<table class="ev-tab"><thead><tr><th>${esc(g.nome)} · Local</th><th>Evento</th><th>Status</th></tr></thead>
-    <tbody>${g.l.map((ev) => `<tr><td><b>${esc(ev.local)} · ${esc(ev.uf)}</b></td><td>${esc(ev.tipo_evento || '—')}</td><td>${Mapa.etiqueta(ev.status)}</td></tr>`).join('')}</tbody></table>`).join('');
-}
-
-async function telaEventos(c) {
-  const q = qs();
-  const todos = !!q.get('encerrados');
-  const lista = await D.eventos({ todos });
-  const ativos = lista.filter((e) => e.ativo);
-  const cont = Object.fromEntries(Mapa.STATUS.map(([k]) => [k, ativos.filter((e) => e.status === k).length]));
-  const missoes = ativos.filter((e) => ['em_missao', 'em_preparacao', 'potencial_missao'].includes(e.status));
-  const outros = lista.filter((e) => !missoes.includes(e));
-  c.innerHTML = `<div class="topo"><div><h1>Missões e eventos</h1><p class="sub">Monitoramento geral de eventos — classificação do Panorama Situacional · ${dataBR(hojeISO())}</p></div>
-    <div class="acoes"><button data-novo>+ Novo evento / missão</button><button class="sec" data-csv>Exportar CSV</button></div></div>
-  <div class="grade kpi">${Mapa.STATUS.slice(0, 5).map(([k, n, cor]) => `<div class="cartao"><div class="valor" style="color:${k === 'normalidade' ? '#4b6584' : k === 'acompanhamento' ? '#4f7fc4' : cor}">${cont[k]}</div><div class="rotulo">${n}</div></div>`).join('')}</div>
-  <div class="grade mapa-grade">
-    <div class="cartao"><h2>Mapa por estado</h2><p class="sub">Cada estado mostra a situação mais grave entre os eventos acompanhados. Passe o mouse para ver os eventos.</p>
-      ${Mapa.svg({ estados: Mapa.estadosPorSituacao(ativos) })}${Mapa.legenda()}</div>
-    <div class="cartao"><h2>Eventos por base</h2>${ativos.length ? tabelasEventosPorBase(ativos) : '<p class="vazio">Nenhum evento em acompanhamento.</p>'}</div>
-  </div>
-  <h2 class="secao">Missões</h2>
-  ${missoes.length ? `<div class="ev-lista">${missoes.map((e) => cartaoEvento(e)).join('')}</div>` : '<div class="cartao"><p class="vazio">Nenhuma missão em curso, em preparação ou em potencial.</p></div>'}
-  <div class="topo" style="margin-top:22px"><h2 class="secao" style="margin:0">Demais eventos em acompanhamento</h2>
-    <div class="check"><label><input type="checkbox" data-filtro="encerrados" ${todos ? 'checked' : ''}> Mostrar também os encerrados</label></div></div>
-  ${outros.length ? `<div class="ev-lista">${outros.map((e) => cartaoEvento(e)).join('')}</div>` : '<div class="cartao"><p class="vazio">Nenhum outro evento.</p></div>'}`;
-  ligarFiltros(c); G.ligarDicas(c); ligarEventos(c, lista);
-  $('[data-novo]', c).onclick = tentar(() => formEvento());
-  $('[data-csv]', c).onclick = () => baixarCSV('eventos', lista, [['local', 'Local'], ['uf', 'UF'], ['tipo_evento', 'Tipo de evento'], [(e) => Mapa.ST[e.status]?.nome, 'Status'],
-    [(e) => periodoEvento(e), 'Período'], ['unidade_nome', 'Acompanhado por'], ['profissionais', 'Profissionais'], ['documento', 'Documento'], ['descricao', 'Detalhamento'],
-    [(e) => (e.ativo ? 'Em acompanhamento' : 'Encerrado'), 'Acompanhamento'], [(e) => dataHoraBR(e.atualizado_em), 'Atualizado em']]);
+  return Object.values(grupos).sort((a, b) => a.ordem - b.ordem).map((g) => `<table class="ev-tab"><thead><tr><th>${esc(g.nome)} · Local</th><th>Evento</th><th>Status</th><th>Nível</th></tr></thead>
+    <tbody>${g.l.map((ev) => `<tr><td><b>${esc(ev.local)} · ${esc(ev.uf)}</b></td><td>${esc((ev.tipologias || []).join(', ') || ev.tipo_evento || '—')}</td><td>${Mapa.etiqueta(ev.status)}</td><td>${EV.etq(ev.nivel, true)}</td></tr>`).join('')}</tbody></table>`).join('');
 }
 
 // ---------------------------------------------------------------------
@@ -241,14 +171,14 @@ async function telaBases(c) {
 async function telaBase(c, id) {
   const b = unidadeId(id);
   if (!b) throw new Error('Base não encontrada');
-  const [eventos, boletins, equipe, alertas] = await Promise.all([D.eventos({ unidade_id: b.id, todos: true }), D.boletins({ unidade_id: b.id, limite: 20 }).catch(() => []), D.equipeUnidade(b.id).catch(() => []), D.alertas({ unidade_id: b.id }).catch(() => [])]);
+  const [eventos, boletins, equipe] = await Promise.all([D.eventos({ unidade_id: b.id, todos: true }), D.boletins({ unidade_id: b.id, limite: 20 }).catch(() => []), D.equipeUnidade(b.id).catch(() => [])]);
   const ativos = eventos.filter((e) => e.ativo), encerrados = eventos.filter((e) => !e.ativo);
   const ultimo = boletins[0];
   const pode = podeEditarDaUnidade(b.id);
   const geo = b.latitude != null ? `${b.latitude},${b.longitude}` : [b.endereco, b.cep, 'Brasil'].filter(Boolean).join(', ');
   c.innerHTML = `<div class="topo"><div><p class="sobre"><a href="#/bases">Bases Regionais</a> ›</p><h1>${esc(b.nome)}</h1>
     <p class="sub">${esc([b.cidade, b.uf].filter(Boolean).join(' · '))}${b.ufs_abrangencia ? ` · abrangência: ${esc(b.ufs_abrangencia)}` : ''}</p></div>
-    <div class="acoes">${pode ? '<button data-bol-novo>+ Novo boletim</button><button class="sec" data-ev-novo>+ Novo evento</button>' : ''}${podeGerir(b.id) ? '<button class="sec" data-ficha>Editar ficha</button>' : ''}</div></div>
+    <div class="acoes">${pode ? '<button data-bol-novo>+ Novo boletim</button>' : ''}${podeGerir(b.id) ? '<button class="sec" data-ficha>Editar ficha</button>' : ''}</div></div>
   <div class="grade base-topo">
     <div class="cartao"><h2>Ficha da base</h2><dl class="dados">
       <div><dt>Situação</dt><dd>${esc(b.situacao_implantacao || '—')}${b.data_implantacao ? ` desde ${dataBR(b.data_implantacao)}` : ''}</dd></div>
@@ -261,25 +191,21 @@ async function telaBase(c, id) {
       <div class="cenarios"><div><h4>⚠ Ameaças</h4><p>${esc(b.ameacas || '—')}</p></div><div><h4>✚ Repercussões sanitárias</h4><p>${esc(b.repercussoes || '—')}</p></div>
       <div><h4>➜ Preparação e resposta</h4><p>${esc(b.preparacao || '—')}</p></div></div></div>
   </div>
+  <div class="cartao"><div class="topo" style="margin:0 0 10px"><h2 style="margin:0">Eventos acompanhados pela base (${ativos.length})</h2>
+    <span class="acoes">${pode ? '<button class="sec peq" data-ev-novo>+ Registrar evento</button>' : ''}<a class="botao sec peq" href="#/eventos?unidade_id=${b.id}">Ver no mapa de eventos</a></span></div>
+    ${ativos.length ? tabelaEventos(ativos, { base: false }) : '<p class="vazio">Nenhum evento ativo.</p>'}
+    ${encerrados.length ? `<details><summary>Eventos encerrados (${encerrados.length})</summary>${tabelaEventos(encerrados, { base: false })}</details>` : ''}</div>
   <div class="grade duas">
-    <div class="cartao"><h2>Eventos em acompanhamento (${ativos.length})</h2>
-      ${ativos.length ? `<div class="ev-lista uma">${ativos.map((e) => cartaoEvento(e)).join('')}</div>` : '<p class="vazio">Nenhum evento em acompanhamento.</p>'}
-      ${encerrados.length ? `<details><summary>Eventos encerrados (${encerrados.length})</summary><div class="ev-lista uma">${encerrados.map((e) => cartaoEvento(e)).join('')}</div></details>` : ''}</div>
     <div class="cartao"><div class="topo" style="margin:0 0 6px"><h2 style="margin:0">Último boletim</h2>${ultimo && pode ? `<button class="sec peq" data-bol-ed="${ultimo.id}">Editar</button>` : ''}</div>
       ${ultimo ? boletimHTML(ultimo) : `<p class="vazio">Nenhum boletim registrado.${pode ? ' Clique em <b>+ Novo boletim</b> para registrar o primeiro.' : ''}</p>`}
       ${boletins.length > 1 ? `<details><summary>Boletins anteriores (${boletins.length - 1})</summary>${boletins.slice(1).map((x) => `<div class="bol-ant">${boletimHTML(x)}
         ${pode ? `<p class="acoes"><button class="sec peq" data-bol-ed="${x.id}">Editar</button>${podeGerir(b.id) || x.criado_por === S.me.id ? `<button class="sec peq" data-bol-ex="${x.id}">Excluir</button>` : ''}</p>` : ''}</div>`).join('')}</details>` : ''}</div>
   </div>
-  <div class="cartao"><div class="topo" style="margin:0 0 10px"><h2 style="margin:0">Monitoramento de eventos — UFs ${esc(AL.ufsDaBase(b).join(', '))}</h2>
-    <span class="acoes">${podeEditarDaUnidade(b.id) ? '<button class="sec peq" data-al-novo>+ Novo monitoramento</button>' : ''}<a class="botao sec peq" href="#/monitoramento?unidade_id=${b.id}">Ver no mapa de alertas</a></span></div>
-    ${alertas.length ? `<div class="ev-lista">${alertas.map((a) => cartaoAlerta(a)).join('')}</div>` : '<p class="vazio">Nenhum evento em monitoramento por esta base.</p>'}</div>
   <div class="cartao"><h2>Equipe da base</h2>${equipeHTML(equipe)}</div>
   ${await blocoDocumentos(b)}`;
-  ligarAlertas(c, alertas);
-  const aln = $('[data-al-novo]', c); if (aln) aln.onclick = tentar(async () => { if (await formAlerta()) { aviso('Monitoramento registrado'); navegar(); } });
-  ligarEventos(c, eventos); ligarDocumentos(c, b);
+  ligarLinhas(c); ligarDocumentos(c, b);
   const bn = $('[data-bol-novo]', c); if (bn) bn.onclick = tentar(() => formBoletim(b));
-  const en = $('[data-ev-novo]', c); if (en) en.onclick = tentar(() => formEvento(null, { unidade_id: b.id }));
+  const en = $('[data-ev-novo]', c); if (en) en.onclick = tentar(async () => { const id = await formEvento(null, { unidade_id: b.id }); if (id) { aviso('Evento registrado'); location.hash = `#/eventos/${id}`; } });
   $$('[data-bol-ed]', c).forEach((x) => (x.onclick = tentar(() => formBoletim(b, boletins.find((y) => y.id === Number(x.dataset.bolEd))))));
   $$('[data-bol-ex]', c).forEach((x) => (x.onclick = tentar(async () => { if (!confirm('Excluir este boletim?')) return; await D.excluirBoletim(x.dataset.bolEx); aviso('Boletim excluído'); navegar(); })));
   const fi = $('[data-ficha]', c); if (fi) fi.onclick = tentar(() => formFicha(b, true));

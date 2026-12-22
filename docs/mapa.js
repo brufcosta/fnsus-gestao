@@ -11,6 +11,7 @@ const Mapa = (() => {
     ['em_preparacao', 'Em preparação', '#1d4596', '#fff'],
     ['potencial_missao', 'Potencial missão', '#3b6fd1', '#fff'],
     ['acompanhamento', 'Acompanhamento', '#91b8ee', '#0b1f52'],
+    ['sinal', 'Sinal', '#d8cdf2', '#3b2a6b'],
     ['normalidade', 'Normalidade', '#dceafb', '#0b1f52'],
     ['sem_informacao', 'Sem informação', '#e3e7ed', '#33415c'],
   ];

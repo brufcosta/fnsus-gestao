@@ -254,8 +254,10 @@ const ICONES_MENU = {
 const MENU = () => [
   ['Dashboard e Relatório'],
   ['#/painel', 'Visão geral', 'painel'],
-  ['#/eventos', 'Missões e eventos', 'mapa'],
   ...(ehGestor() ? [['#/relatorio', 'Gerar relatório', 'relatorio']] : []),
+  ['Eventos'],
+  ['#/eventos', 'Eventos e alertas', 'mapa'],
+  ...(podeMissoes() ? [['#/eventos/criterios', 'Fontes e critérios', 'prioridade']] : []),
   ['Agenda FN-SUS'],
   ['#/agenda', 'Agenda FN-SUS', 'agenda'],
   ['Planejamento e Monitoramento'],
@@ -274,7 +276,6 @@ const MENU = () => [
   ['Núcleos'],
   ...NUCLEOS_MENU.map((sg) => unidadePorSigla(sg)).filter(Boolean).map((u) => [`#/nucleos/${u.id}`, u.sigla, 'nucleo']),
   ['Bases Regionais'],
-  ['#/monitoramento', 'Monitoramento de eventos', 'alertas'],
   ['#/bases', 'Mapa e fichas das bases', 'base'],
   ...(ehGestor() ? [['Administração'], ['#/usuarios', 'Usuários e acessos', 'usuarios']] : []),
   ...(S.me.perfil === 'admin' ? [['#/unidades', 'Núcleos, bases e feriados', 'unidades']] : []),
@@ -315,6 +316,8 @@ const ROTAS = [
   [/^#\/reuniao$/, telaReuniao],
   [/^#\/importar$/, telaImportar],
   [/^#\/eventos$/, telaEventos],
+  [/^#\/eventos\/criterios$/, telaCriterios],
+  [/^#\/eventos\/(\d+)$/, telaEvento],
   [/^#\/bases$/, telaBases],
   [/^#\/bases\/(\d+)$/, telaBase],
   [/^#\/nucleos\/(\d+)$/, telaNucleo],
@@ -323,7 +326,7 @@ const ROTAS = [
   [/^#\/calendario$/, telaCalendario],
   [/^#\/agenda\/calendario$/, telaAgendaCalendario],
   [/^#\/relatorio$/, telaRelatorio],
-  [/^#\/monitoramento$/, telaMonitoramento],
+  [/^#\/monitoramento$/, () => { location.hash = '#/eventos'; }],
 ];
 async function navegar() {
   if (!S.me) return;
@@ -507,16 +510,16 @@ async function telaPainel(c) {
   </div>
 
   ${eventos.length || ehGlobal() ? `<div class="grade mapa-grade painel-mapa">
-    <div class="cartao"><div class="topo" style="margin:0"><h2 style="margin:0">Onde a FN-SUS está atuando</h2><a class="botao sec peq" href="#/eventos">Missões e eventos ›</a></div>
+    <div class="cartao"><div class="topo" style="margin:0"><h2 style="margin:0">Onde a FN-SUS está atuando</h2><a class="botao sec peq" href="#/eventos">Eventos e alertas ›</a></div>
       <p class="sub">Situação mais grave por estado e bases regionais.</p>
       ${Mapa.svg({ estados: Mapa.estadosPorSituacao(eventos), marcadores: S.unidades.filter((u) => u.tipo === 'base_regional' && u.ativa && u.latitude != null)
         .map((u) => ({ lat: u.latitude, lon: u.longitude, rotulo: u.sigla, cor: '#0f7e86', href: `#/bases/${u.id}`, dica: `${u.nome} — ${u.cidade || ''}` })) })}${Mapa.legenda()}</div>
     <div class="cartao"><h2>Missões e eventos em acompanhamento</h2>
       <div class="grade-mini">${Mapa.STATUS.slice(0, 4).map(([k, n, cor]) => `<a class="mini-num" href="#/eventos"><b style="color:${cor}">${eventos.filter((e) => e.status === k).length}</b><span>${n}</span></a>`).join('')}</div>
-      ${eventos.length ? `<ul class="lista-ev">${eventos.slice(0, 8).map((e) => `<li><a href="#/bases/${e.unidade_id}">${Mapa.etiqueta(e.status)}<b>${esc(e.local)} · ${esc(e.uf)}</b>
+      ${eventos.length ? `<ul class="lista-ev">${eventos.slice(0, 8).map((e) => `<li><a href="#/eventos/${e.id}">${Mapa.etiqueta(e.status)}<b>${esc(e.local)} · ${esc(e.uf)}</b>
         <small>${esc(e.tipo_evento || '')}${e.tipo_evento ? ' · ' : ''}${esc(e.unidade_sigla || '')} · ${esc(periodoEvento(e))}</small></a></li>`).join('')}</ul>
         ${eventos.length > 8 ? `<p><a href="#/eventos">Ver todos os ${eventos.length} eventos ›</a></p>` : ''}`
-      : '<p class="vazio">Nenhum evento em acompanhamento. As bases registram os eventos em <a href="#/bases">Bases Regionais</a>.</p>'}</div>
+      : '<p class="vazio">Nenhum evento em acompanhamento. Registre em <a href="#/eventos">Eventos e alertas</a>.</p>'}</div>
   </div>` : ''}
 
   <div class="grade graficos">

@@ -49,7 +49,10 @@ const CAMPOS_AGENDA = ['status', 'tipo', 'titulo', 'periodo', 'data_inicio', 'da
 const CAMPOS_PAUTA = ['unidade_id', 'nucleo', 'titulo', 'situacao', 'prioridade', 'prazo', 'observacoes'];
 const CAMPOS_TAREFA = ['titulo', 'descricao', 'tipo', 'unidade_id', 'responsavel_id', 'prioridade', 'status', 'progresso', 'data_inicio', 'prazo',
   'uo', 'uo_apoio', 'responsavel_texto', 'responsavel_prof', 'corresponsaveis', 'terceiros', 'pontos_criticos', 'observacoes', 'prazo_texto', 'periodicidade', 'prioritaria'];
-const CAMPOS_EVENTO = ['unidade_id', 'local', 'uf', 'tipo_evento', 'status', 'data_inicio', 'data_fim', 'periodo_texto', 'rotulo_descricao', 'descricao', 'profissionais', 'documento', 'ativo'];
+const CAMPOS_EVENTO = ['unidade_id', 'local', 'uf', 'tipo_evento', 'status', 'data_inicio', 'data_fim', 'periodo_texto', 'rotulo_descricao', 'descricao', 'profissionais', 'documento', 'ativo',
+  'tipologias', 'confiabilidade', 'fonte_captacao', 'fonte_detalhe', 'municipios', 'data_sinal', 'respostas', 'solicitacao_diretoria'];
+const CAMPOS_RESUMO = ['evento_id', 'situacao', 'populacao', 'impacto_saude', 'capacidade_resposta', 'acoes', 'necessidades', 'recomendacao', 'fontes'];
+const CAMPOS_CRITERIO = ['codigo', 'nome', 'ajuda', 'link', 'categorias', 'tipologias', 'tipo', 'opcoes', 'unidade', 'obrigatorio', 'confirma_extremo', 'ordem', 'ativo'];
 const CAMPOS_BOLETIM = ['unidade_id', 'data', 'fonte', 'nivel', 'acoes', 'proximos_passos', 'monitoramento'];
 const CAMPOS_INSTR = ['tipo', 'numero', 'processo_sei', 'objeto', 'parceiro', 'valor', 'vigencia_inicio', 'vigencia_fim', 'situacao', 'unidade_id',
   'responsavel', 'fiscal', 'proxima_etapa', 'observacoes'];
@@ -419,8 +422,8 @@ const D = {
     if (!f.todos) q = q.eq('ativo', true);
     if (f.unidade_id) q = q.eq('unidade_id', f.unidade_id);
     const l = ok(await q);
-    const O = { em_missao: 0, em_preparacao: 1, potencial_missao: 2, acompanhamento: 3, normalidade: 4, sem_informacao: 5 };
-    return l.sort((a, b) => (O[a.status] - O[b.status]) || ((a.unidade_ordem || 0) - (b.unidade_ordem || 0)) || a.local.localeCompare(b.local));
+    const O = { em_missao: 0, em_preparacao: 1, potencial_missao: 2, acompanhamento: 3, sinal: 4, normalidade: 5, sem_informacao: 6 };
+    return l.sort((a, b) => (b.ativo - a.ativo) || (O[a.status] - O[b.status]) || ((b.nivel || 0) - (a.nivel || 0)) || ((a.unidade_ordem || 0) - (b.unidade_ordem || 0)) || a.local.localeCompare(b.local));
   },
   async salvarEvento(id, d) {
     const x = limpar(d, CAMPOS_EVENTO);
@@ -430,6 +433,44 @@ const D = {
     const r = ok(await sb.from('eventos').update(x).eq('id', id).select('id'));
     if (!r.length) throw new ErroApi('Você não pode editar este evento');
     return r[0];
+  },
+  async evento(id) {
+    const r = ok(await sb.from('v_eventos').select('*').eq('id', id));
+    if (!r.length) throw new ErroApi('Evento não encontrado');
+    return r[0];
+  },
+  async ajustarNivel(id, nivel, justificativa) {
+    const r = ok(await sb.from('eventos').update({ nivel_manual: nivel || null, nivel_justificativa: nivel ? justificativa : null }).eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a Direção ou o NMO podem ajustar o nível');
+  },
+  async pedirResumo(id, motivo, horas) {
+    const agora = new Date();
+    const r = ok(await sb.from('eventos').update({ resumo_solicitado_em: agora.toISOString(), resumo_prazo: new Date(agora.getTime() + horas * 3600e3).toISOString(),
+      resumo_motivo: motivo || 'Solicitação da Direção' }).eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a Direção ou o NMO podem solicitar o resumo');
+  },
+  resumos: async (eventoId) => ok(await sb.from('v_resumos').select('*').eq('evento_id', eventoId).order('numero', { ascending: false })),
+  async salvarResumo(id, d) {
+    const x = limpar(d, CAMPOS_RESUMO);
+    if (!id) return ok(await sb.from('resumos').insert(x).select('id').single());
+    const r = ok(await sb.from('resumos').update(x).eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Você não pode editar este resumo');
+    return r[0];
+  },
+  linhaEvento: async (eventoId) => ok(await sb.from('v_evento_linha').select('*').eq('evento_id', eventoId).order('criado_em', { ascending: false }).order('id', { ascending: false })),
+  notaEvento: async (eventoId, texto) => ok(await sb.from('evento_linha').insert({ evento_id: eventoId, texto, tipo: 'nota', usuario_id: S.me.id })),
+  excluirNota: async (id) => ok(await sb.from('evento_linha').delete().eq('id', id)),
+  tipologias: async () => ok(await sb.from('tipologias').select('*').order('ordem').order('nome')),
+  criterios: async () => ok(await sb.from('criterios').select('*').order('ordem').order('id')),
+  async salvarTipologia(id, d) {
+    const x = limpar(d, ['nome', 'categoria', 'grupo', 'ordem', 'ativa']);
+    const r = id ? ok(await sb.from('tipologias').update(x).eq('id', id).select('id')) : [ok(await sb.from('tipologias').insert(x).select('id').single())];
+    if (!r.length) throw new ErroApi('Somente a Direção ou o NMO podem alterar as tipologias');
+  },
+  async salvarCriterio(id, d) {
+    const x = limpar(d, CAMPOS_CRITERIO);
+    const r = id ? ok(await sb.from('criterios').update(x).eq('id', id).select('id')) : [ok(await sb.from('criterios').insert(x).select('id').single())];
+    if (!r.length) throw new ErroApi('Somente a Direção ou o NMO podem alterar os critérios');
   },
   async excluirEvento(id) {
     const r = ok(await sb.from('eventos').delete().eq('id', id).select('id'));
@@ -516,29 +557,6 @@ const D = {
     const r = ok(await sb.from('documentos').delete().eq('id', doc.id).select('id'));
     if (!r.length) throw new ErroApi('Somente a coordenação da unidade (ou quem enviou) pode excluir');
     await sb.storage.from('documentos').remove([doc.caminho]);
-  },
-
-  // ----- monitoramento de eventos (matriz de classificação de alertas) -----
-  async alertas(f = {}) {
-    let q = sb.from('v_alertas').select('*').order('atualizado_em', { ascending: false });
-    if (!f.todos) q = q.eq('ativo', true);
-    if (f.unidade_id) q = q.eq('unidade_id', f.unidade_id);
-    if (f.uf) q = q.eq('uf', f.uf);
-    return ok(await q);
-  },
-  async salvarAlerta(id, d) {
-    const x = limpar(d, ['data', 'uf', 'unidade_id', 'tipologias', 'inmet', 'cemaden_geo', 'cemaden_secas', 'umidade', 'vigiar', 'defesa_civil', 'saude',
-      'solicitacao_diretoria', 'municipios', 'observacoes', 'ativo']);
-    if (x.umidade != null) x.umidade = Number(String(x.umidade).replace(',', '.'));
-    if (!id) return ok(await sb.from('alertas').insert(x).select('id').single());
-    const r = ok(await sb.from('alertas').update(x).eq('id', id).select('id'));
-    if (!r.length) throw new ErroApi('Somente a base responsável, o NMO ou a Direção podem atualizar este monitoramento');
-    return r[0];
-  },
-  historicoAlerta: async (id) => ok(await sb.from('v_alerta_historico').select('*').eq('alerta_id', id).order('criado_em', { ascending: false })),
-  async excluirAlerta(id) {
-    const r = ok(await sb.from('alertas').delete().eq('id', id).select('id'));
-    if (!r.length) throw new ErroApi('Somente a coordenação da base, o NMO ou a Direção podem excluir');
   },
 
   // ----- relatório (panorama) -----
