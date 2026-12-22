@@ -542,7 +542,7 @@ async function telaPainel(c) {
 
   <div class="grade graficos">
     <div class="cartao largo2"><div class="cab-graf"><div><h2>Presença da equipe — próximos 14 dias</h2>
-      <p class="sub">Pessoas trabalhando, de plantão/sobreaviso ou em missão em cada dia${minUtil ? '. O traço marca a cobertura mínima' : ''}. Passe o mouse sobre um dia para ver detalhes.</p></div></div>
+      <p class="sub">Pessoas trabalhando, de sobreaviso ou em missão em cada dia${minUtil ? '. O traço marca a cobertura mínima' : ''}. Passe o mouse sobre um dia para ver detalhes.</p></div></div>
       <div class="g-legenda" style="margin-bottom:14px"><span><i style="background:${COR.serie}"></i>Presentes</span>${minUtil ? `<span><i class="tr"></i>Mínimo</span><span><i style="background:#dc3c3d"></i>Abaixo do mínimo</span>` : ''}<span><i class="fd"></i>Fim de semana/feriado</span></div>
       ${temEscala ? G.colunas(dias) : `<p class="vazio">Nenhuma escala lançada para os próximos 14 dias. <a href="#/escalas">Abrir a escala diária</a></p>`}
     </div>

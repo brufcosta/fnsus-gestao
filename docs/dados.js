@@ -9,7 +9,7 @@ const sb = CONFIGURADO ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPA
 
 // Letras da escala (as mesmas das planilhas da FN-SUS)
 const TURNOS = {
-  T: ['Trabalho presencial / regular', null, null], P: ['Plantão / sobreaviso', null, null],
+  T: ['Trabalho presencial / regular', null, null], P: ['Sobreaviso', null, null],
   R: ['Recesso – folga coletiva', null, null], F: ['Férias, folga ou indisponível', null, null],
   X: ['Missão / deslocamento', null, null],
 };

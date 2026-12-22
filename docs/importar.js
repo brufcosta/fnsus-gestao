@@ -498,7 +498,7 @@ async function planoEscalaDiaria(wb, ctx, arquivo) {
   return {
     arquivo, tipo: 'Escala diária — recesso e sobreaviso das bases (R, T, P, F)', avisos,
     resumo: [`${unicosL.length} marcação(ões) de ${unicos(unicosL.map((l) => l.profissional_id)).length} pessoa(s), de ${ini.split('-').reverse().join('/')} a ${fim.split('-').reverse().join('/')}`,
-      `${unicosL.filter((l) => l.turno === 'P').length} P (plantão/sobreaviso) · ${unicosL.filter((l) => l.turno === 'R').length} R (recesso) · ${unicosL.filter((l) => l.turno === 'T').length} T (trabalho) · ${unicosL.filter((l) => l.turno === 'F').length} F (indisponível)`,
+      `${unicosL.filter((l) => l.turno === 'P').length} P (sobreaviso) · ${unicosL.filter((l) => l.turno === 'R').length} R (recesso) · ${unicosL.filter((l) => l.turno === 'T').length} T (trabalho) · ${unicosL.filter((l) => l.turno === 'F').length} F (indisponível)`,
       ...(params.cobertura_dia_util ? [`Cobertura mínima: ${params.cobertura_dia_util} em dia útil e ${params.cobertura_fim_semana ?? '—'} em fim de semana/feriado`] : []),
       ...(feriados.length ? [`${feriados.length} feriado(s): ${feriados.map((f) => f.descricao).join(', ')}`] : [])],
     async executar(prog) {
