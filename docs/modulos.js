@@ -125,14 +125,16 @@ function ligarDocumentos(c, unidade, docsCache) {
 // ---------------------------------------------------------------------
 // Equipe resumida (núcleos e bases)
 // ---------------------------------------------------------------------
-function equipeHTML(eq) {
-  const ativos = eq.filter((p) => p.situacao !== 'vaga');
-  const vagas = eq.filter((p) => p.situacao === 'vaga');
+// Resumo da equipe (os nomes e dados ficam só no cadastro da equipe, sem repetir aqui)
+function equipeHTML(eq, unidade) {
+  const ativos = eq.filter((p) => p.situacao === 'ativo'), afast = eq.filter((p) => p.situacao === 'afastado'), vagas = eq.filter((p) => p.situacao === 'vaga');
   if (!eq.length) return '<p class="vazio">Nenhum profissional cadastrado nesta unidade.</p>';
-  return `<p class="sub" style="margin:0 0 8px"><b>${ativos.length}</b> profissional(is)${vagas.length ? ` · <b>${vagas.length}</b> vaga(s) em aberto` : ''}</p>
-    <div class="equipe">${ativos.map((p) => `<a class="pessoa" href="#/rh/${p.id}"><span class="avatar">${esc((p.nome || '?').split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join(''))}</span>
-      <span><b>${esc(p.nome)}</b><small>${esc(p.cargo || p.categoria || '')}${p.situacao !== 'ativo' ? ' · ' + esc(ROTULOS.situacao?.[p.situacao] || p.situacao) : ''}</small></span></a>`).join('')}
-    ${vagas.map((p) => `<div class="pessoa vaga"><span class="avatar">—</span><span><b>Vaga em aberto</b><small>${esc(p.cargo || '')}</small></span></div>`).join('')}</div>`;
+  const porFuncao = {};
+  [...ativos, ...afast].forEach((p) => { const k = p.cargo || p.categoria || 'Sem função informada'; porFuncao[k] = (porFuncao[k] || 0) + 1; });
+  const funcoes = Object.entries(porFuncao).sort((a, b) => b[1] - a[1]);
+  return `<div class="eq-resumo"><div><b>${ativos.length}</b><span>em atividade</span></div><div><b>${afast.length}</b><span>afastado(s)</span></div><div><b>${vagas.length}</b><span>vaga(s) em aberto</span></div></div>
+    ${funcoes.length ? `<p class="sub" style="margin:10px 0 0">${funcoes.map(([f, n]) => `${n} ${esc(f)}`).join(' · ')}</p>` : ''}
+    ${S.me.perfil !== 'profissional' && unidade ? `<p style="margin:10px 0 0"><a href="#/rh?unidade_id=${unidade}">Ver a equipe no cadastro ›</a> · <a href="#/calendario">Disponibilidade ›</a></p>` : ''}`;
 }
 
 // ---------------------------------------------------------------------
@@ -201,7 +203,7 @@ async function telaBase(c, id) {
       ${boletins.length > 1 ? `<details><summary>Boletins anteriores (${boletins.length - 1})</summary>${boletins.slice(1).map((x) => `<div class="bol-ant">${boletimHTML(x)}
         ${pode ? `<p class="acoes"><button class="sec peq" data-bol-ed="${x.id}">Editar</button>${podeGerir(b.id) || x.criado_por === S.me.id ? `<button class="sec peq" data-bol-ex="${x.id}">Excluir</button>` : ''}</p>` : ''}</div>`).join('')}</details>` : ''}</div>
   </div>
-  <div class="cartao"><h2>Equipe da base</h2>${equipeHTML(equipe)}</div>
+  <div class="cartao"><h2>Equipe da base</h2>${equipeHTML(equipe, b.id)}</div>
   ${await blocoDocumentos(b)}`;
   ligarLinhas(c); ligarDocumentos(c, b);
   const bn = $('[data-bol-novo]', c); if (bn) bn.onclick = tentar(() => formBoletim(b));
@@ -262,7 +264,7 @@ async function telaNucleo(c, id) {
     <div class="cartao"><h2>Prioritárias e vencidas</h2>${[...new Set([...atras, ...prior])].length ? `<ul class="lista-simples">${[...new Set([...atras, ...prior])].slice(0, 15).map((t) => `<li><a href="#/tarefas/${t.id}">${esc(t.titulo)}</a>
       <span class="sub">· ${esc(t.responsavel_nome || '—')}${t.prazo ? ' · ' + dataBR(t.prazo) : ''}</span> ${t.atrasada ? etq('atraso', 'Vencida') : ''}</li>`).join('')}</ul>` : '<p class="vazio">Nenhuma ação prioritária ou vencida.</p>'}</div>
   </div>
-  <div class="cartao"><h2>Equipe</h2>${equipeHTML(equipe)}</div>
+  <div class="cartao"><h2>Equipe</h2>${equipeHTML(equipe, u.id)}</div>
   ${await blocoDocumentos(u)}`;
   ligarDocumentos(c, u); G.ligarDicas(c);
   const fi = $('[data-ficha]', c); if (fi) fi.onclick = tentar(() => formFicha(u, false));
@@ -442,7 +444,7 @@ async function telaAgendaCalendario(c) {
   c.innerHTML = `<div class="topo"><div><h1>Agenda FN-SUS</h1><p class="sub">${nav.nome} · ${doMes.length} ação(ões) no mês</p></div>
     <div class="filtros"><div class="campo"><label>Mês</label><input type="month" data-filtro="mes" value="${mes}"></div>
     <button class="sec" data-mes="${nav.ant}">◀ Anterior</button><button class="sec" data-mes="${nav.prox}">Próximo ▶</button>
-    <a class="botao sec" href="#/agenda">Ver em lista</a></div></div>
+</div></div>
   <div class="g-legenda" style="margin-bottom:12px"><span><i class="cal-x"></i>Missão</span><span><i class="cal-s"></i>Evento</span><span><i class="cal-r"></i>Curso</span></div>
   <div class="cartao">${gradeMes(mes, celula)}</div>`;
   ligarFiltros(c);

@@ -251,35 +251,47 @@ const ICONES_MENU = {
   nucleo: IC('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="4" r="1.6"/><circle cx="12" cy="20" r="1.6"/><circle cx="4" cy="12" r="1.6"/><circle cx="20" cy="12" r="1.6"/><path d="M12 6v3M12 15v3M6 12h3M15 12h3"/>'),
   base: IC('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>'),
 };
+// Menu enxuto: cada item abre uma área; as telas relacionadas ficam em abas dentro dela
+const ADMIN_ABAS = () => [
+  ...(ehGestor() ? [['#/usuarios', 'Usuários e acessos']] : []),
+  ...(S.me.perfil === 'admin' ? [['#/unidades', 'Núcleos, bases e feriados']] : []),
+  ...(ehGlobal() ? [['#/importar', 'Importar planilhas'], ['#/auditoria', 'Auditoria']] : []),
+];
+const SECOES = () => [
+  ['#/painel', [['#/painel', 'Visão geral'], ...(ehGestor() ? [['#/relatorio', 'Gerar relatório']] : [])]],
+  ['#/eventos', [['#/eventos', 'Eventos'], ...(podeMissoes() ? [['#/eventos/criterios', 'Fontes e critérios']] : [])]],
+  ['#/agenda', [['#/agenda', 'Lista'], ['#/agenda/calendario', 'Calendário do mês']]],
+  ['#/pautas', [['#/pautas', 'Pautas da Diretoria'], ...(ehGestor() ? [['#/reuniao', 'Reunião de Gestão']] : [])]],
+  ['#/tarefas', [['#/tarefas', 'Todas'], ['#/prioritarias', 'Prioritárias']]],
+  ['#/instrumentos', [['#/instrumentos', 'Contratos, compras e TED']]],
+  ['#/rh', S.me.perfil === 'profissional' ? [['#/rh', 'Meus dados']] : [['#/rh', 'Cadastro da equipe'], ...(ehGestor() ? [['#/pessoas', 'Visão gerencial']] : [])]],
+  ['#/calendario', [['#/calendario', 'Calendário'], ['#/escalas', 'Escala diária / recesso'], ['#/sobreaviso', 'Sobreaviso'], ['#/ferias', 'Férias e afastamentos']]],
+  ['#/bases', [['#/bases', 'Bases regionais'], ...NUCLEOS_MENU.map((sg) => unidadePorSigla(sg)).filter(Boolean).map((u) => [`#/nucleos/${u.id}`, u.sigla])]],
+  ...(ADMIN_ABAS().length ? [[ADMIN_ABAS()[0][0], ADMIN_ABAS()]] : []),
+];
+// Seção e aba da rota atual (a aba de prefixo mais longo vence: #/eventos/criterios antes de #/eventos)
+function secaoDe(h) {
+  let melhor = null;
+  for (const [menu, abas] of SECOES()) for (const [hr] of abas) {
+    if ((h === hr || h.startsWith(hr + '/')) && (!melhor || hr.length > melhor.aba.length)) melhor = { menu, abas, aba: hr };
+  }
+  return melhor;
+}
 const MENU = () => [
-  ['Dashboard e Relatório'],
+  ['Panorama'],
   ['#/painel', 'Visão geral', 'painel'],
-  ...(ehGestor() ? [['#/relatorio', 'Gerar relatório', 'relatorio']] : []),
-  ['Eventos'],
   ['#/eventos', 'Eventos e alertas', 'mapa'],
-  ...(podeMissoes() ? [['#/eventos/criterios', 'Fontes e critérios', 'prioridade']] : []),
-  ['Agenda FN-SUS'],
   ['#/agenda', 'Agenda FN-SUS', 'agenda'],
-  ['Planejamento e Monitoramento'],
-  ['#/pautas', 'Pautas da Diretoria', 'pautas'],
-  ...(ehGestor() ? [['#/reuniao', 'Reunião de Gestão', 'reuniao']] : []),
+  ['Planejamento'],
+  ['#/pautas', 'Pautas e reuniões', 'pautas'],
   ['#/tarefas', 'Ações e atividades', 'tarefas'],
-  ['#/prioritarias', 'Ações prioritárias', 'prioridade'],
   ['#/instrumentos', 'Contratos, compras e TED', 'contrato'],
-  ['Recursos Humanos'],
-  ['#/rh', S.me.perfil === 'profissional' ? 'Meus dados' : 'Cadastro da equipe', 'rh'],
-  ...(ehGestor() ? [['#/pessoas', 'Gestão de pessoas', 'pessoas']] : []),
-  ['#/sobreaviso', 'Sobreaviso (quinzenas)', 'sobreaviso'],
-  ['#/escalas', 'Escala diária / recesso', 'escalas'],
-  ['#/ferias', 'Férias e afastamentos', 'ferias'],
-  ['#/calendario', 'Calendário da equipe', 'calendario'],
-  ['Núcleos'],
-  ...NUCLEOS_MENU.map((sg) => unidadePorSigla(sg)).filter(Boolean).map((u) => [`#/nucleos/${u.id}`, u.sigla, 'nucleo']),
-  ['Bases Regionais'],
-  ['#/bases', 'Mapa e fichas das bases', 'base'],
-  ...(ehGestor() ? [['Administração'], ['#/usuarios', 'Usuários e acessos', 'usuarios']] : []),
-  ...(S.me.perfil === 'admin' ? [['#/unidades', 'Núcleos, bases e feriados', 'unidades']] : []),
-  ...(ehGlobal() ? [['#/importar', 'Importar planilhas', 'importar'], ['#/auditoria', 'Auditoria', 'auditoria']] : []),
+  ['Pessoas'],
+  ['#/rh', S.me.perfil === 'profissional' ? 'Meus dados' : 'Equipe', 'rh'],
+  ['#/calendario', 'Disponibilidade', 'calendario'],
+  ['Estrutura'],
+  ['#/bases', 'Núcleos e bases', 'base'],
+  ...(ADMIN_ABAS().length ? [[ADMIN_ABAS()[0][0], 'Administração', 'usuarios']] : []),
 ];
 function moldura() {
   const iniciais = (S.me.nome || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
@@ -331,14 +343,20 @@ const ROTAS = [
 async function navegar() {
   if (!S.me) return;
   const h = location.hash.split('?')[0] || '#/painel';
-  $$('.lateral nav a').forEach((a) => { const hr = a.getAttribute('href'); a.classList.toggle('ativo', h === hr || h.startsWith(hr + '/')); });
+  const sec = secaoDe(h);
+  $$('.lateral nav a').forEach((a) => { const hr = a.getAttribute('href'); a.classList.toggle('ativo', sec ? sec.menu === hr : h === hr || h.startsWith(hr + '/')); });
   const r = ROTAS.find(([re]) => re.test(h));
   if (!r) { location.hash = '#/painel'; return; }
   // Cada navegação desenha num quadro novo: uma tela que termina de carregar depois não sobrescreve a atual
-  const c = document.createElement('div');
-  c.className = 'tela';
+  const tela = document.createElement('div');
+  tela.className = 'tela';
+  let c = tela;
+  if (sec && sec.abas.length > 1) {
+    tela.innerHTML = `<nav class="abas">${sec.abas.map(([hr, nome]) => `<a href="${hr}" class="${hr === sec.aba ? 'sel' : ''}">${esc(nome)}</a>`).join('')}</nav>`;
+    c = document.createElement('div'); tela.appendChild(c);
+  }
   c.innerHTML = '<p class="sub">Carregando…</p>';
-  $('#conteudo').replaceChildren(c);
+  $('#conteudo').replaceChildren(tela);
   try { await r[1](c, ...h.match(r[0]).slice(1)); }
   catch (e) {
     if (e.status === 401) { S.me = null; return telaLogin(); }
@@ -1271,7 +1289,7 @@ async function telaAgenda(c) {
     <tr><td><b>Total</b></td>${Object.keys(ROTULOS.agendaStatus).map((k) => `<td><b>${st[k]}</b></td>`).join('')}${Object.keys(ROTULOS.agendaTipo).map((k) => `<td><b>${lista.filter((a) => a.tipo === k).length}</b></td>`).join('')}<td><b>${lista.length}</b></td></tr>
     </tbody></table></div></div>`;
   c.innerHTML = `<div class="topo"><div><h1>Agenda FN-SUS</h1><p class="sub">Missões, eventos e cursos da Força Nacional do SUS</p></div>
-    <div class="acoes"><button data-nova>+ Nova ação</button><a class="botao sec" href="#/agenda/calendario">Ver calendário do mês</a><button class="sec" data-csv>Exportar CSV</button><button class="sec" data-imprimir>Imprimir</button></div></div>
+    <div class="acoes"><button data-nova>+ Nova ação</button><button class="sec" data-csv>Exportar CSV</button><button class="sec" data-imprimir>Imprimir</button></div></div>
   <div class="filtros">
     <div class="campo"><label>Ano</label><select data-filtro="ano">${anos.map((a) => `<option ${a === ano ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
     <div class="campo"><label>Mês</label><select data-filtro="mes"><option value="">Ano inteiro</option>${MESES.map((m, i) => `<option value="${i + 1}" ${mes === String(i + 1) ? 'selected' : ''}>${m}</option>`).join('')}<option value="sem" ${mes === 'sem' ? 'selected' : ''}>Sem data definida</option></select></div>
@@ -1377,7 +1395,7 @@ async function telaPautas(c) {
   const sel = (nome, obj, rot, extra = '') => `<div class="campo"><label>${rot}</label><select data-filtro="${nome}"><option value="">Todos</option>${
     Object.entries(obj).map(([k, v]) => `<option value="${k}" ${q.get(nome) === k ? 'selected' : ''}>${v}</option>`).join('')}${extra}</select></div>`;
   c.innerHTML = `<div class="topo"><div><h1>Pautas acompanhadas pela Diretoria</h1><p class="sub">Pontos focais, apoios, situação, prioridade e prazos · ${dataBR(hojeISO())}</p></div>
-    <div class="acoes">${ehGestor() ? '<button data-nova>+ Nova pauta</button>' : ''}<a class="botao sec" href="#/reuniao">Reunião de Gestão</a><button class="sec" data-csv>Exportar CSV</button></div></div>
+    <div class="acoes">${ehGestor() ? '<button data-nova>+ Nova pauta</button>' : ''}<button class="sec" data-csv>Exportar CSV</button></div></div>
   <div class="grade kpi">${kpi(ativas.length, 'Total de pautas')}${kpi(pessoas.length, 'Colaboradores envolvidos')}
     ${kpi(ativas.filter((p) => p.pontos_focais).length, 'Pautas com ponto focal')}${kpi(ativas.filter((p) => !p.pontos_focais).length, '<a href="#/pautas?alerta=sem_focal">Sem ponto focal</a>', ativas.some((p) => !p.pontos_focais))}
     ${kpi(nConc, 'Concluídas')}${kpi(ativas.filter((p) => p.situacao === 'em_andamento').length, 'Em andamento')}${kpi(ativas.filter((p) => p.situacao === 'pendente').length, 'Pendentes')}
@@ -1539,4 +1557,4 @@ async function cartaoFeriados(c) {
   });
 }
 
-iniciar();
+iniciar().catch((e) => (window.mostrarErroCarga ? window.mostrarErroCarga(e.stack || e.message) : console.error(e)));

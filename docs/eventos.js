@@ -251,7 +251,7 @@ async function telaEventos(c) {
   const link = (mud) => { const p = new URLSearchParams(location.hash.split('?')[1] || ''); Object.entries(mud).forEach(([k, val]) => (val ? p.set(k, val) : p.delete(k))); const s = p.toString(); return '#/eventos' + (s ? '?' + s : ''); };
   const bases = S.unidades.filter((u) => u.tipo === 'base_regional' && u.ativa);
   c.innerHTML = `<div class="topo"><div><h1>Eventos e alertas</h1><p class="sub">Desastres, desassistência e eventos epidemiológicos — do sinal à missão · ${dataBR(hojeISO())}</p></div>
-    <div class="acoes"><button data-novo>+ Registrar evento</button><button class="sec" data-csv>Exportar CSV</button>${podeMissoes() ? '<a class="botao sec" href="#/eventos/criterios">Fontes e critérios</a>' : ''}</div></div>
+    <div class="acoes"><button data-novo>+ Registrar evento</button><button class="sec" data-csv>Exportar CSV</button></div></div>
   <div class="ev-fluxo">${EV.ETAPAS.map(([k, nome]) => { const n = ativos.filter((e) => e.status === k).length;
     return `<a href="${link({ etapa: f.etapa === k ? '' : k })}" class="${f.etapa === k ? 'sel' : ''}" style="--c:${Mapa.ST[k].cor};--t:${Mapa.ST[k].tx}"><b>${n}</b><span>${esc(nome)}</span></a>`; }).join('<i>›</i>')}</div>
   ${pendentes.length ? `<div class="cartao ev-pend"><h2>Resumos executivos aguardando a base (${pendentes.length})</h2><ul>${pendentes.map((e) => { const p = EV.prazoTxt(e);
