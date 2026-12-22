@@ -15,7 +15,7 @@ const ROTULOS = {
   tipoTarefa: { acao: 'Ação/Atividade', rotina: 'Rotina', tarefa: 'Tarefa', missao: 'Missão', projeto: 'Projeto' },
   tipoUnidade: { nucleo: 'Núcleo', base_regional: 'Base regional' },
   ferias: { solicitada: 'Aguardando análise', aprovada: 'Aprovada', reprovada: 'Reprovada', cancelada: 'Cancelada' },
-  tipoFerias: { ferias: 'Férias', licenca: 'Licença', abono: 'Abono / folga', afastamento: 'Afastamento' },
+  tipoFerias: { ferias: 'Férias', licenca: 'Licença', abono: 'Abono / folga', afastamento: 'Afastamento', ausencia: 'Ausência justificada' },
   situacao: { ativo: 'Ativo', afastado: 'Afastado', desligado: 'Desligado', vaga: 'Vaga em aberto' },
   agendaStatus: { previsto: 'Previsto', em_andamento: 'Em andamento', realizado: 'Realizado', cancelado: 'Cancelado', a_definir: 'A definir' },
   agendaTipo: { missao: 'Missão', evento: 'Evento', curso: 'Curso' },
@@ -265,7 +265,7 @@ const SECOES = () => [
   ['#/tarefas', [['#/tarefas', 'Todas'], ['#/prioritarias', 'Prioritárias']]],
   ['#/instrumentos', [['#/instrumentos', 'Contratos, compras e TED']]],
   ['#/rh', S.me.perfil === 'profissional' ? [['#/rh', 'Meus dados']] : [['#/rh', 'Cadastro da equipe'], ...(ehGestor() ? [['#/pessoas', 'Visão gerencial']] : [])]],
-  ['#/calendario', [['#/calendario', 'Calendário'], ['#/escalas', 'Escala diária / recesso'], ['#/sobreaviso', 'Sobreaviso'], ['#/ferias', 'Férias e afastamentos']]],
+  ['#/calendario', [['#/calendario', 'Quem está disponível'], ['#/escalas', 'Escala diária / recesso'], ['#/sobreaviso', 'Sobreaviso'], ['#/ferias', 'Férias e afastamentos']]],
   ['#/bases', [['#/bases', 'Bases regionais'], ...NUCLEOS_MENU.map((sg) => unidadePorSigla(sg)).filter(Boolean).map((u) => [`#/nucleos/${u.id}`, u.sigla])]],
   ...(ADMIN_ABAS().length ? [[ADMIN_ABAS()[0][0], ADMIN_ABAS()]] : []),
 ];
@@ -740,7 +740,7 @@ async function telaEscalas(c) {
   });
   const mapa = {};
   d.escalas.forEach((e) => ((mapa[e.profissional_id + '|' + e.data] ||= []).push(e)));
-  const ausente = (pid, iso) => d.ausencias.find((f) => f.profissional_id === pid && iso >= f.data_inicio && iso <= f.data_fim);
+  const ausente = (pid, iso) => d.ausencias.find((f) => f.status !== 'solicitada' && f.profissional_id === pid && iso >= f.data_inicio && iso <= f.data_fim);
   const podeLancar = ehGestor();
   const nomeMes = new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
   const mesDesloc = (k) => { const x = new Date(a, m - 1 + k, 1); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
