@@ -47,10 +47,15 @@ const CAMPOS_PROF = ['nome', 'cpf', 'matricula', 'data_nascimento', 'sexo', 'ema
 const CAMPOS_AGENDA = ['status', 'tipo', 'titulo', 'periodo', 'data_inicio', 'data_fim', 'local', 'unidade_resp', 'responsavel',
   'tecnicos', 'passagens', 'veiculos', 'uniformes', 'relatorios', 'observacoes', 'unidade_id'];
 const CAMPOS_PAUTA = ['unidade_id', 'nucleo', 'titulo', 'situacao', 'prioridade', 'prazo', 'observacoes'];
-const CAMPOS_TAREFA = ['titulo', 'descricao', 'tipo', 'unidade_id', 'responsavel_id', 'prioridade', 'status', 'progresso', 'data_inicio', 'prazo'];
+const CAMPOS_TAREFA = ['titulo', 'descricao', 'tipo', 'unidade_id', 'responsavel_id', 'prioridade', 'status', 'progresso', 'data_inicio', 'prazo',
+  'uo', 'uo_apoio', 'responsavel_texto', 'responsavel_prof', 'corresponsaveis', 'terceiros', 'pontos_criticos', 'observacoes', 'prazo_texto', 'periodicidade', 'prioritaria'];
+const CAMPOS_EVENTO = ['unidade_id', 'local', 'uf', 'tipo_evento', 'status', 'data_inicio', 'data_fim', 'periodo_texto', 'rotulo_descricao', 'descricao', 'profissionais', 'documento', 'ativo'];
+const CAMPOS_BOLETIM = ['unidade_id', 'data', 'fonte', 'nivel', 'acoes', 'proximos_passos', 'monitoramento'];
+const CAMPOS_INSTR = ['tipo', 'numero', 'processo_sei', 'objeto', 'parceiro', 'valor', 'vigencia_inicio', 'vigencia_fim', 'situacao', 'unidade_id',
+  'responsavel', 'fiscal', 'proxima_etapa', 'observacoes'];
 const CAMPOS_UNIDADE = ['nome', 'sigla', 'tipo', 'uf', 'cidade', 'ativa'];
 
-const ORDEM_STATUS = { concluida: 2, cancelada: 3 };
+const ORDEM_STATUS = { sem_status: 1, concluida: 2, cancelada: 3 };
 const ORDEM_PRIOR = { critica: 0, alta: 1, media: 2, baixa: 3 };
 
 // Usuário logado (preenchido em me())
@@ -149,10 +154,11 @@ const D = {
     let q = sb.from('v_tarefas').select('*');
     const un = global_() ? f.unidade_id : EU.unidade_id;
     if (un) q = q.eq('unidade_id', un);
-    for (const k of ['status', 'prioridade', 'tipo']) if (f[k]) q = q.eq(k, f[k]);
-    if (f.minhas) q = q.eq('responsavel_id', EU.id);
+    for (const k of ['status', 'prioridade', 'tipo', 'uo']) if (f[k]) q = q.eq(k, f[k]);
+    if (f.prioritarias) q = q.or('prioritaria.eq.true,prioridade.eq.alta,prioridade.eq.critica');
+    if (f.minhas) q = EU.profissional_id ? q.or(`responsavel_id.eq.${EU.id},responsavel_prof.eq.${EU.profissional_id}`) : q.eq('responsavel_id', EU.id);
     if (f.atrasadas) q = q.eq('atrasada', true);
-    if (f.busca && termoBusca(f.busca)) { const b = termoBusca(f.busca); q = q.or(`titulo.ilike.*${b}*,descricao.ilike.*${b}*`); }
+    if (f.busca && termoBusca(f.busca)) { const b = termoBusca(f.busca); q = q.or(`titulo.ilike.*${b}*,descricao.ilike.*${b}*,responsavel_texto.ilike.*${b}*,corresponsaveis.ilike.*${b}*,observacoes.ilike.*${b}*,terceiros.ilike.*${b}*`); }
     const l = ok(await q);
     return l.sort((a, b) => (ORDEM_STATUS[a.status] || 1) - (ORDEM_STATUS[b.status] || 1)
       || ORDEM_PRIOR[a.prioridade] - ORDEM_PRIOR[b.prioridade]
@@ -162,7 +168,7 @@ const D = {
     const t = ok(await sb.from('v_tarefas').select('*').eq('id', id).maybeSingle());
     if (!t) throw new ErroApi('Tarefa não encontrada');
     const gere = global_() || (EU.perfil === 'coordenador' && EU.unidade_id === t.unidade_id);
-    t.pode_editar = gere || t.criado_por === EU.id || t.responsavel_id === EU.id;
+    t.pode_editar = gere || t.criado_por === EU.id || t.responsavel_id === EU.id || (!!EU.profissional_id && t.responsavel_prof === EU.profissional_id);
     t.pode_excluir = gere;
     t.atualizacoes = ok(await sb.from('v_atualizacoes').select('*').eq('tarefa_id', id).order('criado_em', { ascending: false }));
     return t;
@@ -179,6 +185,7 @@ const D = {
     const r = ok(await sb.from('tarefas').update(t).eq('id', id).select('id'));
     if (!r.length) throw new ErroApi('Você não pode editar esta tarefa');
   },
+  uosTarefas: async () => [...new Set(ok(await sb.from('tarefas').select('uo').not('uo', 'is', null).limit(2000)).map((x) => x.uo))].sort(),
   registrarAndamento: async (id, texto, status, progresso) =>
     ok(await sb.rpc('registrar_andamento', { p_tarefa: Number(id), p_texto: texto, p_status: status || null, p_progresso: progresso ?? null })),
   async excluirTarefa(id) {
@@ -405,6 +412,138 @@ const D = {
     const r = ok(await sb.from('pautas').delete().eq('id', id).select('id'));
     if (!r.length) throw new ErroApi('Somente a coordenação da unidade ou a Direção pode excluir');
   },
+
+  // ----- eventos e missões -----
+  async eventos(f = {}) {
+    let q = sb.from('v_eventos').select('*');
+    if (!f.todos) q = q.eq('ativo', true);
+    if (f.unidade_id) q = q.eq('unidade_id', f.unidade_id);
+    const l = ok(await q);
+    const O = { em_missao: 0, em_preparacao: 1, potencial_missao: 2, acompanhamento: 3, normalidade: 4, sem_informacao: 5 };
+    return l.sort((a, b) => (O[a.status] - O[b.status]) || ((a.unidade_ordem || 0) - (b.unidade_ordem || 0)) || a.local.localeCompare(b.local));
+  },
+  async salvarEvento(id, d) {
+    const x = limpar(d, CAMPOS_EVENTO);
+    if (x.uf) x.uf = String(x.uf).toUpperCase();
+    if (x.profissionais != null) x.profissionais = Number(x.profissionais);
+    if (!id) return ok(await sb.from('eventos').insert(x).select('id').single());
+    const r = ok(await sb.from('eventos').update(x).eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Você não pode editar este evento');
+    return r[0];
+  },
+  async excluirEvento(id) {
+    const r = ok(await sb.from('eventos').delete().eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a coordenação da base, o NMO ou a Direção podem excluir');
+  },
+
+  // ----- boletins das bases -----
+  async boletins(f = {}) {
+    let q = sb.from('v_boletins').select('*').order('data', { ascending: false }).order('id', { ascending: false });
+    if (f.unidade_id) q = q.eq('unidade_id', f.unidade_id);
+    if (f.limite) q = q.limit(f.limite);
+    return ok(await q);
+  },
+  async ultimosBoletins() {
+    const l = ok(await sb.from('v_boletins').select('*').order('data', { ascending: false }).order('id', { ascending: false }).limit(300));
+    const por = {};
+    l.forEach((b) => { if (!por[b.unidade_id]) por[b.unidade_id] = b; });
+    return Object.values(por).sort((a, b) => (a.unidade_ordem || 0) - (b.unidade_ordem || 0));
+  },
+  async salvarBoletim(id, d) {
+    const x = limpar(d, CAMPOS_BOLETIM);
+    if (!id) return ok(await sb.from('boletins').insert(x).select('id').single());
+    const r = ok(await sb.from('boletins').update(x).eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Você não pode editar este boletim');
+    return r[0];
+  },
+  async excluirBoletim(id) {
+    const r = ok(await sb.from('boletins').delete().eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a coordenação da base (ou quem registrou) pode excluir');
+  },
+
+  // ----- ficha das unidades (núcleos e bases) -----
+  salvarFicha: async (id, obj) => ok(await sb.rpc('salvar_ficha_unidade', { p_id: Number(id), p: obj })),
+  equipeUnidade: async (id) => ok(await sb.from('v_equipe').select('*').eq('unidade_id', id).neq('situacao', 'desligado').order('nome')),
+
+  // ----- contratos, compras e TED -----
+  async instrumentos(f = {}) {
+    let q = sb.from('v_instrumentos').select('*');
+    if (global_() && f.unidade_id) q = q.eq('unidade_id', f.unidade_id);
+    for (const k of ['tipo', 'situacao']) if (f[k]) q = q.eq(k, f[k]);
+    if (f.busca && termoBusca(f.busca)) {
+      const b = termoBusca(f.busca);
+      q = q.or(`objeto.ilike.*${b}*,numero.ilike.*${b}*,processo_sei.ilike.*${b}*,parceiro.ilike.*${b}*,responsavel.ilike.*${b}*`);
+    }
+    const l = ok(await q);
+    return l.sort((a, b) => (a.vigencia_fim || '9999').localeCompare(b.vigencia_fim || '9999') || a.objeto.localeCompare(b.objeto));
+  },
+  async salvarInstrumento(id, d) {
+    const x = limpar(d, CAMPOS_INSTR);
+    if (x.valor != null) x.valor = Number(String(x.valor).replace(/\./g, '').replace(',', '.')) || null;
+    if (!global_()) { if (!id) x.unidade_id = EU.unidade_id; else delete x.unidade_id; }
+    if (!id) return ok(await sb.from('instrumentos').insert(x).select('id').single());
+    const r = ok(await sb.from('instrumentos').update(x).eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Você não pode editar este registro');
+  },
+  async excluirInstrumento(id) {
+    const r = ok(await sb.from('instrumentos').delete().eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a coordenação da unidade ou a Direção pode excluir');
+  },
+
+  // ----- documentos e relatórios (Storage) -----
+  async documentos(unidadeId) {
+    let q = sb.from('v_documentos').select('*').order('criado_em', { ascending: false });
+    if (unidadeId) q = q.eq('unidade_id', unidadeId);
+    return ok(await q);
+  },
+  async enviarDocumento(unidadeId, arquivo, meta) {
+    if (arquivo.size > 25 * 1024 * 1024) throw new ErroApi('Arquivo maior que 25 MB');
+    const limpo = arquivo.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.\-]+/g, '_').slice(-80);
+    const caminho = `${unidadeId}/${Date.now()}-${limpo}`;
+    const up = await sb.storage.from('documentos').upload(caminho, arquivo, { contentType: arquivo.type || 'application/octet-stream', upsert: false });
+    if (up.error) throw traduzir(up.error);
+    const r = await sb.from('documentos').insert({ unidade_id: Number(unidadeId), titulo: meta.titulo || arquivo.name, categoria: meta.categoria || 'documento',
+      descricao: meta.descricao || null, caminho, nome_arquivo: arquivo.name, tamanho: arquivo.size, tipo_mime: arquivo.type || null }).select('id').single();
+    if (r.error) { await sb.storage.from('documentos').remove([caminho]); throw traduzir(r.error); }
+    return r.data;
+  },
+  async linkDocumento(caminho, baixar) {
+    const r = await sb.storage.from('documentos').createSignedUrl(caminho, 120, baixar ? { download: baixar } : undefined);
+    if (r.error) throw traduzir(r.error);
+    return r.data.signedUrl;
+  },
+  async excluirDocumento(doc) {
+    const r = ok(await sb.from('documentos').delete().eq('id', doc.id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a coordenação da unidade (ou quem enviou) pode excluir');
+    await sb.storage.from('documentos').remove([doc.caminho]);
+  },
+
+  // ----- monitoramento de eventos (matriz de classificação de alertas) -----
+  async alertas(f = {}) {
+    let q = sb.from('v_alertas').select('*').order('atualizado_em', { ascending: false });
+    if (!f.todos) q = q.eq('ativo', true);
+    if (f.unidade_id) q = q.eq('unidade_id', f.unidade_id);
+    if (f.uf) q = q.eq('uf', f.uf);
+    return ok(await q);
+  },
+  async salvarAlerta(id, d) {
+    const x = limpar(d, ['data', 'uf', 'unidade_id', 'tipologias', 'inmet', 'cemaden_geo', 'cemaden_secas', 'umidade', 'vigiar', 'defesa_civil', 'saude',
+      'solicitacao_diretoria', 'municipios', 'observacoes', 'ativo']);
+    if (x.umidade != null) x.umidade = Number(String(x.umidade).replace(',', '.'));
+    if (!id) return ok(await sb.from('alertas').insert(x).select('id').single());
+    const r = ok(await sb.from('alertas').update(x).eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a base responsável, o NMO ou a Direção podem atualizar este monitoramento');
+    return r[0];
+  },
+  historicoAlerta: async (id) => ok(await sb.from('v_alerta_historico').select('*').eq('alerta_id', id).order('criado_em', { ascending: false })),
+  async excluirAlerta(id) {
+    const r = ok(await sb.from('alertas').delete().eq('id', id).select('id'));
+    if (!r.length) throw new ErroApi('Somente a coordenação da base, o NMO ou a Direção podem excluir');
+  },
+
+  // ----- relatório (panorama) -----
+  ultimoPanorama: async () => ok(await sb.from('panoramas').select('*').order('criado_em', { ascending: false }).limit(1))[0] || null,
+  salvarPanorama: async (d) => ok(await sb.from('panoramas').insert(limpar(d, ['titulo', 'data', 'contextualizacao'])).select('id').single()),
 
   // ----- auditoria -----
   auditoria: async () => ok(await sb.from('v_auditoria').select('*').order('id', { ascending: false }).limit(300)),
