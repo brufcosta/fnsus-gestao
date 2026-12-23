@@ -849,3 +849,28 @@ body.escuro .aa-tab td.aa-parada { color: #ffb26b; }
 .etq.critica, .etq.atraso { background: color-mix(in srgb, #dc3c3d 16%, transparent); color: #a3262a; box-shadow: inset 0 0 0 1px color-mix(in srgb, #dc3c3d 30%, transparent); }
 body.escuro .etq.critica, body.escuro .etq.atraso { color: #ff9a9c; }
 .cartao.aa-barra-filtros { margin: 0 0 18px; padding: 14px 18px; }
+/* Pautas: carga por pessoa e 4 cartões de atenção */
+.aa-atencao.quatro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.aa-pessoas { margin-bottom: 18px; }
+.aa-pessoas h2 { margin: 0 0 4px; }
+.pes-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; margin-top: 8px; }
+.uo-linha.pes { grid-template-columns: 170px minmax(0, 1fr) 36px; }
+.uo-linha.pes .seg { cursor: default; }
+.leg-q { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; margin: 0 2px 0 6px; }
+@media (max-width: 900px) { .pes-grade { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .aa-atencao.quatro { grid-template-columns: repeat(2, minmax(0, 1fr)); } .uo-linha.pes { grid-template-columns: 110px minmax(0, 1fr) 30px; } }
+/* Pautas da Diretoria: números na faixa e painel */
+.faixa-nums { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.faixa-num { display: inline-flex; align-items: baseline; gap: 7px; padding: 8px 18px; border-radius: 999px; background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); backdrop-filter: blur(8px); color: #fff; font-size: .92rem; font-weight: 500; }
+.faixa-num b { font: 700 1.45rem/1 Raleway, sans-serif; font-variant-numeric: lining-nums; }
+.pd-painel { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; margin-bottom: 18px; align-items: stretch; }
+.pd-nuc { margin: 0; } .pd-nuc h2 { margin: 0 0 4px; }
+.pd-atencao { display: grid; gap: 14px; align-content: stretch; }
+.pd-atencao .aa-at { justify-content: center; }
+@media (max-width: 900px) { .pd-painel { grid-template-columns: minmax(0, 1fr); } .pd-atencao { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media print { .faixa-num { color: #000; background: none; box-shadow: none; } }
+.pd-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.pd-cards .aa-at { min-height: 104px; justify-content: center; }
+.pd-painel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.pd-painel .aa-pessoas { margin: 0; }
+@media (max-width: 900px) { .pd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pd-painel { grid-template-columns: minmax(0, 1fr); } }
