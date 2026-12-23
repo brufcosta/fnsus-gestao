@@ -205,7 +205,7 @@ function telaLogin(modo = 'entrar') {
       } else {
         await D.entrar(f.email.value, f.senha.value);
       }
-      location.hash = '#/painel';
+      location.hash = '';
       iniciar();
     } catch (er) { erro(er.message); btn.disabled = false; }
   };
@@ -297,7 +297,7 @@ const MENU = () => [
 function moldura() {
   const iniciais = (S.me.nome || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
   $('#app').innerHTML = `<div class="layout"><aside class="lateral">
-    <div class="marca"><a href="#/painel" class="marca-logo"><img class="logo-claro" src="img/fnsus-logo.png" alt="Força Nacional do SUS"><img class="logo-escuro" src="img/fnsus-logo-branco.png" alt="Força Nacional do SUS"><small>Sistema Gerencial</small></a>
+    <div class="marca"><a href="${INICIO()}" class="marca-logo"><img class="logo-claro" src="img/fnsus-logo.png" alt="Força Nacional do SUS"><img class="logo-escuro" src="img/fnsus-logo-branco.png" alt="Força Nacional do SUS"><small>Sistema Gerencial</small></a>
       <button class="menu-btn" data-menu aria-label="Abrir menu">${IC('<path d="M4 7h16M4 12h16M4 17h16"/>')}</button></div>
     <nav>${MENU().map((m) => (m.length === 1 ? `<div class="grupo">${m[0]}</div>` : `<a href="${m[0]}">${ICONES_MENU[m[2]] || ''}<span>${esc(m[1])}</span></a>`)).join('')}</nav>
     <div class="usuario"><span class="avatar">${esc(iniciais)}</span><div><b>${esc(S.me.nome)}</b>${esc(ROTULOS.perfil[S.me.perfil])}${S.me.unidade_nome ? ' · ' + esc(S.me.unidade_nome) : ''}
@@ -345,22 +345,29 @@ const ROTAS = [
 ];
 async function navegar() {
   if (!S.me) return;
-  const h = location.hash.split('?')[0] || '#/painel';
+  const h = location.hash.split('?')[0] || INICIO();
   const sec = secaoDe(h);
   $$('.lateral nav a').forEach((a) => { const hr = a.getAttribute('href'); a.classList.toggle('ativo', sec ? sec.menu === hr : h === hr || h.startsWith(hr + '/')); });
   const r = ROTAS.find(([re]) => re.test(h));
-  if (!r) { location.hash = '#/painel'; return; }
+  if (!r) { location.hash = INICIO(); return; }
+  const ec = emConstrucao(h), bloqueada = ec && S.me.perfil !== 'admin';
   // Cada navegação desenha num quadro novo: uma tela que termina de carregar depois não sobrescreve a atual
   const tela = document.createElement('div');
   tela.className = 'tela';
   let c = tela;
-  if (sec && sec.abas.length > 1) {
+  if (sec && sec.abas.length > 1 && (!bloqueada || sec.menu === '#/painel')) {
     tela.innerHTML = `<nav class="abas">${sec.abas.map(([hr, nome]) => `<a href="${hr}" class="${hr === sec.aba ? 'sel' : ''}">${esc(nome)}</a>`).join('')}</nav>`;
     c = document.createElement('div'); tela.appendChild(c);
   }
   c.innerHTML = '<p class="sub">Carregando…</p>';
   $('#conteudo').replaceChildren(tela);
-  try { await r[1](c, ...h.match(r[0]).slice(1)); }
+  try {
+    if (bloqueada) telaEmConstrucao(c, ec);
+    else {
+      await r[1](c, ...h.match(r[0]).slice(1));
+      if (ec) c.insertAdjacentHTML('afterbegin', '<div class="aviso-construcao">Em construção: só o administrador geral vê esta área.</div>');
+    }
+  }
   catch (e) {
     if (e.status === 401) { S.me = null; return telaLogin(); }
     c.innerHTML = `<div class="cartao erro">${esc(e.message)}</div>`;
@@ -442,7 +449,7 @@ async function iniciar() {
   S.usuarios = null;
   S.equipe = null;
   moldura();
-  if (!location.hash || location.hash === '#') location.hash = '#/painel';
+  if (!location.hash || location.hash === '#') location.hash = INICIO();
   else navegar();
 }
 async function usuariosAtribuiveis() {
@@ -467,188 +474,152 @@ const ICONE = {
   cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
 };
 
+// Telas ainda sem dados da equipe técnica: só o administrador geral vê o conteúdo
+const EM_CONSTRUCAO = [
+  [/^#\/painel$/, 'Visão geral', 'O resumo para a Direção está sendo preparado com as informações do sistema.'],
+  [/^#\/instrumentos/, 'Contratos, compras e TED', 'Os contratos, compras e TED serão organizados com os dados da equipe técnica.'],
+  [/^#\/(bases|nucleos)/, 'Núcleos e Bases Regionais', 'As informações dos núcleos e das Bases Regionais estão sendo reunidas.'],
+  [/^#\/eventos/, 'Eventos e alertas', 'O acompanhamento de eventos e alertas está sendo preparado.'],
+];
+// tela inicial: o administrador geral abre a Visão geral; os demais, Ações e atividades
+const INICIO = () => (S.me && S.me.perfil === 'admin' ? '#/painel' : '#/tarefas');
+const emConstrucao = (h) => EM_CONSTRUCAO.find(([re]) => re.test(h)) || null;
+function telaEmConstrucao(c, [, titulo]) {
+  c.innerHTML = `<div class="topo"><div><h1>${esc(titulo)}</h1></div></div>
+  <div class="cartao em-construcao"><span class="ec-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/></svg></span>
+    <h2>Área em construção</h2></div>`;
+}
+
 async function telaPainel(c) {
   const un = ehGlobal() ? qs().get('unidade_id') : '';
-  const hoje = hojeISO(), fim14 = addDias(hoje, 13), fim30 = addDias(hoje, 29);
-  const [d, x, g, profs, quadro, eventos] = await Promise.all([
-    D.painel(un), D.painelExtra(un).catch(() => null), D.painelGraficos(un, hoje, fim30),
+  const hoje = hojeISO(), fim30 = addDias(hoje, 29);
+  const [d, g, tarefas, pautasT, profs, quadro] = await Promise.all([
+    D.painel(un), D.painelGraficos(un, hoje, fim30), D.tarefas({ unidade_id: un }), D.pautas(),
     ehGlobal() ? D.profissionais().catch(() => []) : Promise.resolve([]),
     ehGlobal() && !un ? D.quadro().catch(() => []) : Promise.resolve([]),
-    D.eventos().catch(() => []),
   ]);
-  const st = Object.fromEntries(d.tarefas.map((t) => [t.status, t.n]));
-  const totTarefas = Object.values(st).reduce((a, b) => a + b, 0);
+  const pautas = pautasT.filter((p) => p.situacao !== 'cancelado' && (!un || String(p.unidade_id) === String(un)));
+
+  // --- ações ---
+  const abertas = tarefas.filter((t) => !ENCERRADA.includes(t.status));
+  const vencidas = abertas.filter((t) => t.atrasada);
+  const paradas = abertas.filter((t) => (diasDesde(t.ultima_atualizacao || t.atualizado_em) ?? 0) > DIAS_PARADA);
+  const prioritarias = abertas.filter((t) => t.prioritaria || ['alta', 'critica'].includes(t.prioridade));
+  const STS = Object.keys(ROTULOS.status).filter((k) => !ENCERRADA.includes(k) && abertas.some((t) => t.status === k));
+  const uoDe = (t) => t.uo || '(sem UO)';
+  const uos = [...new Set(abertas.map(uoDe))].map((uo) => ({ uo, l: abertas.filter((t) => uoDe(t) === uo) })).sort((a, b) => b.l.length - a.l.length).slice(0, 8);
+  const maxUo = Math.max(1, ...uos.map((x) => x.l.length));
+  const barrasUO = uos.map(({ uo, l }) => {
+    const v = l.filter((t) => t.atrasada).length;
+    const segs = STS.map((k) => { const n = l.filter((t) => t.status === k).length;
+      return n ? `<span class="seg" style="width:${(n / l.length) * 100}%;background:${COR[k]}" data-tip="${esc(uoCurta(uo) || uo)} · ${esc(ROTULOS.status[k])}: ${n}"></span>` : ''; }).join('');
+    return `<a class="uo-linha" href="#/tarefas?uo=${encodeURIComponent(uo)}"><span class="uo-nome" title="${esc(uo)}">${esc(uoCurta(uo) || uo)}</span>
+      <div class="uo-trilho"><div class="uo-barra" style="width:${(l.length / maxUo) * 100}%">${segs}</div></div>
+      <span class="uo-total"><b>${l.length}</b>${v ? ` <span class="uo-venc">${v} venc.</span>` : ''}</span></a>`;
+  }).join('');
+
+  // --- pautas ---
+  const nomeNuc = (p) => nomeNucleo(p.nucleo) || '(sem núcleo)';
+  const semFocal = pautas.filter((p) => !p.pontos_focais).length;
+  const nucs = [...new Set(pautas.map(nomeNuc))].map((n) => ({ n, l: pautas.filter((p) => nomeNuc(p) === n) })).sort((a, b) => b.l.length - a.l.length).slice(0, 8);
+  const maxN = Math.max(1, ...nucs.map((x) => x.l.length));
+  const barrasNuc = nucs.map(({ n, l }) => { const s = l.filter((p) => !p.pontos_focais).length, k = l.length - s;
+    return `<a class="uo-linha" href="#/pautas?nucleo=${encodeURIComponent(n)}"><span class="uo-nome" title="${esc(n)}">${esc(n)}</span>
+      <div class="uo-trilho"><div class="uo-barra" style="width:${(l.length / maxN) * 100}%" data-tip="${esc(n)}: ${l.length} pauta(s)${s ? `, ${s} sem ponto focal` : ''}">
+        ${k ? `<span class="seg" style="width:${(k / l.length) * 100}%;background:#2f80e2"></span>` : ''}${s ? `<span class="seg" style="width:${(s / l.length) * 100}%;background:#e3a33b"></span>` : ''}</div></div>
+      <span class="uo-total"><b>${l.length}</b></span></a>`; }).join('');
 
   // --- presença nos próximos 14 dias ---
   const feriado = Object.fromEntries(g.feriados.map((f) => [f.data, f.descricao]));
-  const minUtil = un ? 0 : Number(g.params.cobertura_dia_util) || 0, minFds = un ? 0 : Number(g.params.cobertura_fim_semana) || 0;
+  const nac = ehGlobal() && !un;
+  const minUtil = !nac ? 0 : Number(g.params.cobertura_dia_util) || 0, minFds = !nac ? 0 : Number(g.params.cobertura_fim_semana) || 0;
   const dias = [];
   for (let i = 0; i < 14; i++) {
     const iso = addDias(hoje, i), dow = new Date(iso + 'T12:00:00Z').getUTCDay();
     const doDia = g.escalas.filter((e) => e.data === iso);
     const pres = new Set(doDia.filter((e) => D.presentes.includes(e.turno)).map((e) => e.profissional_id)).size;
-    const rec = new Set(doDia.filter((e) => e.turno === 'R').map((e) => e.profissional_id)).size;
     const fds = dow % 6 === 0 || !!feriado[iso], min = fds ? minFds : minUtil;
     const baixo = !!doDia.length && min > 0 && pres < min;
     dias.push({ rotulo: iso.slice(8, 10) + '/' + iso.slice(5, 7), sub: i === 0 ? 'hoje' : DIAS_SEM[dow], valor: pres, minimo: doDia.length ? min : 0, fds, destaque: baixo,
-      dica: `${DIAS_SEM[dow]} ${dataBR(iso)}${feriado[iso] ? ' · ' + feriado[iso] : ''}: ${pres} presente(s)${rec ? ` · ${rec} em recesso` : ''}${min ? ` · mínimo ${min}` : ''}${baixo ? ' · ABAIXO DO MÍNIMO' : ''}${doDia.length ? '' : ' · sem escala lançada'}` });
+      dica: `${DIAS_SEM[dow]} ${dataBR(iso)}${feriado[iso] ? ' · ' + feriado[iso] : ''}: ${pres} presente(s)${min ? ` · mínimo ${min}` : ''}${baixo ? ' · abaixo do mínimo' : ''}` });
   }
-  const diasBaixos = dias.filter((x) => x.destaque);
-  const temEscala = g.escalas.length > 0;
+  const diasBaixos = dias.filter((x) => x.destaque).length;
 
-  // --- pautas ---
-  const ativas = g.pautas.filter((p) => !['concluido', 'cancelado'].includes(p.situacao));
-  const semFocal = ativas.filter((p) => !p.pontos_focais).length;
-  const atrasadas = ativas.filter((p) => p.atrasada).length;
-  const semana = ativas.filter((p) => !p.atrasada && p.dias_prazo != null && p.dias_prazo <= 7).length;
-  const comPrazo = ativas.filter((p) => p.prazo).length;
-  const porUn = {};
-  ativas.forEach((p) => { (porUn[p.unidade_id] ||= { rotulo: p.unidade_sigla || p.unidade_nome, nome: p.unidade_nome, valor: 0, id: p.unidade_id }).valor++; });
-  const pautasUn = Object.values(porUn).sort((a, b) => b.valor - a.valor)
-    .map((u) => ({ ...u, href: `#/pautas?unidade_id=${u.id}`, dica: `${u.nome}: ${u.valor} pauta(s) ativa(s)` }));
-  const sitP = ['em_andamento', 'pendente', 'concluido', 'cancelado'].map((k) => ({ rotulo: ROTULOS.pautaSituacao[k], valor: g.pautas.filter((p) => p.situacao === k).length, cor: COR[k] }));
-
-  // --- sobreaviso: próximas quinzenas ---
-  const quinz = g.periodos.map((p) => {
-    const v = g.vagas.filter((x) => x.periodo_id === p.id);
-    const cheias = v.filter((x) => x.profissional_id).length;
-    return { p, total: v.length, cheias, abertas: v.length - cheias, conflitos: v.filter((x) => x.conflito_ferias).length };
-  }).filter((q) => q.total);
-  const vagasAbertas = quinz.reduce((a, q) => a + q.abertas, 0), conflitos = quinz.reduce((a, q) => a + q.conflitos, 0);
+  // --- sobreaviso (quinzena atual) ---
+  const quinz = g.periodos.map((p) => { const v = g.vagas.filter((x) => x.periodo_id === p.id), cheias = v.filter((x) => x.profissional_id).length;
+    return { p, total: v.length, cheias, abertas: v.length - cheias, conflitos: v.filter((x) => x.conflito_ferias).length }; }).filter((q) => q.total);
   const q1 = quinz[0];
+  const vagasAbertas = quinz.reduce((a, q) => a + q.abertas, 0), conflitos = quinz.reduce((a, q) => a + q.conflitos, 0);
 
-  // --- quadro de pessoal (Direção, visão geral) ---
+  // --- quadro de pessoal ---
   const ocup = profs.filter((p) => !['desligado', 'vaga'].includes(p.situacao) && p.unidade_tipo !== 'base_regional');
-  const linhasQ = quadro.filter((q) => q.proposta).map((q) => {
-    const atual = ocup.filter((p) => p.nucleo === q.nucleo).length;
-    const u = S.unidades.find((x) => norm(x.nome) === norm(q.nucleo));
-    return { rotulo: u?.sigla || q.nucleo, valor: atual, meta: q.proposta, texto: `${atual} / ${q.proposta}`,
-      classe: atual < q.proposta ? '' : 'cheio', dica: `${q.nucleo}: ${atual} atuais de ${q.proposta} propostos${atual < q.proposta ? ` · faltam ${q.proposta - atual}` : ''}` };
-  }).sort((a, b) => (b.meta - b.valor) - (a.meta - a.valor));
-  const totAtual = linhasQ.reduce((a, l) => a + l.valor, 0), totProp = linhasQ.reduce((a, l) => a + l.meta, 0);
+  const totProp = quadro.reduce((a, q) => a + (Number(q.proposta) || 0), 0);
+  const totAtual = quadro.filter((q) => q.proposta).reduce((a, q) => a + ocup.filter((p) => p.nucleo === q.nucleo).length, 0);
   const pendRH = profs.filter((p) => p.situacao !== 'desligado' && conferencia(p).length).length;
 
-  // --- férias nos próximos 30 dias ---
-  const fer = g.ferias.slice(0, 10).map((f) => ({ rotulo: f.profissional_nome, sub: f.unidade_sigla || '', ini: f.data_inicio < hoje ? hoje : f.data_inicio, fim: f.data_fim > fim30 ? fim30 : f.data_fim,
+  // --- férias (30 dias) ---
+  const fer = g.ferias.slice(0, 8).map((f) => ({ rotulo: f.profissional_nome, sub: f.unidade_sigla || '', ini: f.data_inicio < hoje ? hoje : f.data_inicio, fim: f.data_fim > fim30 ? fim30 : f.data_fim,
     classe: f.status === 'solicitada' ? 'pend' : '', href: `#/ferias?status=${f.status}`,
-    dica: `${f.profissional_nome} (${f.unidade_sigla || ''}): ${dataBR(f.data_inicio)} a ${dataBR(f.data_fim)} · ${f.status === 'solicitada' ? 'aguardando análise' : 'aprovada'}${f.substituto ? ' · substituto: ' + f.substituto : ''}` }));
+    dica: `${f.profissional_nome} (${f.unidade_sigla || ''}): ${dataBR(f.data_inicio)} a ${dataBR(f.data_fim)} · ${f.status === 'solicitada' ? 'aguardando análise' : 'aprovada'}` }));
 
-  // --- o que precisa de atenção ---
+  // --- o que precisa de atenção (só o que pede decisão ou ação) ---
   const al = [];
-  const add = (n, txt, href, nivel = 'serio', icone = 'alerta') => n && al.push({ n, txt, href, nivel, icone });
-  add(atrasadas, atrasadas === 1 ? 'pauta atrasada' : 'pautas atrasadas', '#/pautas?alerta=atrasada', 'critico', 'relogio');
-  add(d.tarefas_atrasadas, d.tarefas_atrasadas === 1 ? 'ação vencida' : 'ações vencidas', '#/tarefas?atrasadas=1', 'critico', 'relogio');
-  add(diasBaixos.length, diasBaixos.length === 1 ? 'dia abaixo da cobertura mínima (14 dias)' : 'dias abaixo da cobertura mínima (14 dias)', '#/escalas', 'critico');
-  add(semFocal, semFocal === 1 ? 'pauta sem ponto focal' : 'pautas sem ponto focal', '#/pautas?alerta=sem_focal', 'serio', 'pessoa');
-  add(vagasAbertas, vagasAbertas === 1 ? 'vaga de sobreaviso em aberto' : 'vagas de sobreaviso em aberto', '#/sobreaviso', 'serio', 'escudo');
-  add(conflitos, conflitos === 1 ? 'pessoa escalada no sobreaviso durante as férias' : 'pessoas escaladas no sobreaviso durante as férias', '#/sobreaviso', 'serio', 'escudo');
-  add(semana, semana === 1 ? 'pauta vence em 7 dias' : 'pautas vencem em 7 dias', '#/pautas?alerta=semana', 'aviso', 'relogio');
-  if (ehGestor()) add(d.ferias_pendentes, d.ferias_pendentes === 1 ? 'pedido de férias aguardando análise' : 'pedidos de férias aguardando análise', '#/ferias?status=solicitada', 'aviso', 'cal');
-  add(st.bloqueada, st.bloqueada === 1 ? 'ação bloqueada' : 'ações bloqueadas', '#/tarefas?status=bloqueada', 'aviso');
-  add(pendRH, pendRH === 1 ? 'cadastro de RH com pendência' : 'cadastros de RH com pendência', '#/rh?conferir=1', 'info', 'pessoa');
-  const NIVEL = { critico: 'Crítico', serio: 'Importante', aviso: 'Atenção', info: 'Conferir' };
+  const add = (n, um, varios, href, nivel, icone = 'alerta') => n && al.push({ n, txt: n === 1 ? um : varios, href, nivel, icone });
+  add(vencidas.length, 'ação vencida', 'ações vencidas', '#/tarefas?atrasadas=1', 'critico', 'relogio');
+  add(diasBaixos, 'dia abaixo da cobertura mínima', 'dias abaixo da cobertura mínima', '#/escalas', 'critico');
+  add(vagasAbertas, 'vaga de sobreaviso em aberto', 'vagas de sobreaviso em aberto', '#/sobreaviso', 'serio', 'escudo');
+  add(conflitos, 'pessoa no sobreaviso durante as férias', 'pessoas no sobreaviso durante as férias', '#/sobreaviso', 'serio', 'escudo');
+  add(semFocal, 'pauta sem ponto focal', 'pautas sem ponto focal', '#/pautas?alerta=sem_focal', 'serio', 'pessoa');
+  if (ehGestor()) add(d.ferias_pendentes, 'pedido de férias aguardando análise', 'pedidos de férias aguardando análise', '#/ferias?status=solicitada', 'leve', 'cal');
+  add(paradas.length, `ação sem atualização há mais de ${DIAS_PARADA} dias`, `ações sem atualização há mais de ${DIAS_PARADA} dias`, '#/tarefas', 'leve', 'relogio');
+  add(pendRH, 'cadastro da equipe com pendência', 'cadastros da equipe com pendência', '#/rh?conferir=1', 'info', 'pessoa');
+  const NIVEL = { critico: 'Crítico', serio: 'Importante', leve: 'Atenção', info: 'Conferir' };
 
-  const pctFocal = ativas.length ? Math.round(((ativas.length - semFocal) / ativas.length) * 100) : 0;
+  const card = (href, n, t, cor, sub) => `<a class="cartao aa-at" href="${href}" style="--c:${cor}"><b>${n}</b><span>${t}</span>${sub ? `<small>${sub}</small>` : ''}</a>`;
   const hora = new Date().getHours();
   const saud = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
   const primeiro = (S.me.nome || '').split(' ')[0];
 
-  c.innerHTML = `<div class="topo"><div><p class="sobre">${saud}${primeiro ? ', ' + esc(primeiro) : ''}</p><h1>${ehGlobal() && !un ? 'Painel da Direção' : 'Painel da unidade'}</h1>
-    <p class="sub">${esc(d.escopo)} · ${DIAS_SEM[new Date().getDay()]}, ${dataBR(hoje)}</p></div>
-    <div class="filtros">${filtroUnidadeHTML(un)}</div></div>
+  c.innerHTML = `<div class="topo"><div><h1>Visão geral</h1>
+    <p class="sub">${saud}${primeiro ? ', ' + esc(primeiro) : ''} · ${esc(d.escopo)} · ${DIAS_SEM[new Date().getDay()]}, ${dataBR(hoje)}</p></div></div>
+  ${ehGlobal() ? `<div class="cartao aa-barra-filtros"><select data-filtro="unidade_id" aria-label="Unidade"><option value="">Todas as unidades</option>${optUnidades().map((o) => `<option value="${o.value}" ${un === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></div>` : ''}
 
   <section class="atencao">
     <h2>O que precisa de atenção</h2>
     ${al.length ? `<div class="alertas">${al.map((a) => `<a class="alerta-item ${a.nivel}" href="${a.href}"><span class="ic">${ICONE[a.icone]}</span>
       <span><b>${a.n}</b> ${esc(a.txt)}<small>${NIVEL[a.nivel]}</small></span></a>`).join('')}</div>`
-      : `<div class="tudo-ok"><span class="ic">${ICONE.ok}</span> Tudo em dia: nenhuma pendência crítica no momento.</div>`}
+      : `<div class="tudo-ok"><span class="ic">${ICONE.ok}</span> Tudo em dia: nenhuma pendência no momento.</div>`}
   </section>
 
-  <div class="herois">
-    <a class="heroi" href="#/rh"><span class="d-rot">Equipe</span><span class="d-num">${d.profissionais_ativos}</span>
-      <span class="d-sub">profissionais ativos</span>
-      <span class="d-rodape"><b>${dias[0].valor}</b> presentes hoje · <b>${d.de_ferias_hoje}</b> de férias/afastados</span></a>
-    <a class="heroi" href="#/pautas"><span class="d-rot">Pautas da Diretoria</span><span class="d-num">${ativas.length}</span>
-      <span class="d-sub">pautas em acompanhamento</span>
-      ${G.medidor(ativas.length - semFocal, ativas.length, { dica: `${ativas.length - semFocal} de ${ativas.length} com ponto focal` })}
-      <span class="d-rodape"><b>${pctFocal}%</b> com ponto focal · <b>${comPrazo}</b> com prazo definido</span></a>
-    ${q1 ? `<a class="heroi" href="#/sobreaviso"><span class="d-rot">Sobreaviso · ${esc(q1.p.codigo)}</span><span class="d-num">${q1.cheias}<small>/${q1.total}</small></span>
-      <span class="d-sub">vagas preenchidas (${dataBR(q1.p.inicio).slice(0, 5)} a ${dataBR(q1.p.fim).slice(0, 5)})</span>
-      ${G.medidor(q1.cheias, q1.total, { classe: q1.abertas ? 'g-atencao' : 'g-bom', dica: `${q1.cheias} de ${q1.total} vagas preenchidas` })}
-      <span class="d-rodape">${q1.abertas ? `<b>${q1.abertas}</b> vaga(s) em aberto` : 'Todas as vagas preenchidas'}</span></a>` : ''}
-    ${totProp ? `<a class="heroi" href="#/pessoas"><span class="d-rot">Quadro do Gabinete</span><span class="d-num">${totAtual}<small>/${totProp}</small></span>
-      <span class="d-sub">atuais × quadro proposto</span>
-      ${G.medidor(totAtual, totProp, { dica: `${totAtual} de ${totProp} propostos` })}
-      <span class="d-rodape">${totProp > totAtual ? `Déficit de <b>${totProp - totAtual}</b> profissionais` : 'Quadro completo'}</span></a>`
-    : `<a class="heroi" href="#/agenda"><span class="d-rot">Agenda institucional</span><span class="d-num">${x ? x.agenda_mes : 0}</span>
-      <span class="d-sub">ações neste mês</span><span class="d-rodape">Missões, eventos e cursos</span></a>`}
+  <div class="pd-cards">
+    ${card('#/tarefas', abertas.length, 'ações em aberto', '#1a56b8', `${vencidas.length} ${vencidas.length === 1 ? 'vencida' : 'vencidas'} · ${prioritarias.length} ${prioritarias.length === 1 ? 'prioritária' : 'prioritárias'}`)}
+    ${card('#/pautas', pautas.length, 'pautas da Diretoria', '#2f80e2', semFocal ? `${semFocal} sem ponto focal` : 'todas com ponto focal')}
+    ${card('#/rh', d.profissionais_ativos, 'pessoas na equipe', '#00a383', `${dias[0].valor} presentes hoje · ${d.de_ferias_hoje} de férias${totProp > totAtual ? ` · déficit de ${totProp - totAtual}` : ''}`)}
+    ${q1 ? card('#/sobreaviso', `${q1.cheias}/${q1.total}`, 'vagas de sobreaviso', q1.abertas ? '#c27a1a' : '#00a383', `quinzena ${esc(q1.p.codigo)} · ${dataBR(q1.p.inicio).slice(0, 5)} a ${dataBR(q1.p.fim).slice(0, 5)}`)
+      : card('#/sobreaviso', 0, 'quinzenas de sobreaviso', '#8a96a8', 'nenhuma cadastrada')}
   </div>
 
-  ${eventos.length || ehGlobal() ? `<div class="grade mapa-grade painel-mapa">
-    <div class="cartao"><div class="topo" style="margin:0"><h2 style="margin:0">Onde a FN-SUS está atuando</h2><a class="botao sec peq" href="#/eventos">Eventos e alertas ›</a></div>
-      <p class="sub">Situação mais grave por estado e Bases Regionais.</p>
-      ${Mapa.svg({ estados: Mapa.estadosPorSituacao(eventos), marcadores: S.unidades.filter((u) => u.tipo === 'base_regional' && u.ativa && u.latitude != null)
-        .map((u) => ({ lat: u.latitude, lon: u.longitude, rotulo: u.sigla, cor: '#0f7e86', href: `#/bases/${u.id}`, dica: `${u.nome} — ${u.cidade || ''}` })) })}${Mapa.legenda()}</div>
-    <div class="cartao"><h2>Missões e eventos em acompanhamento</h2>
-      <div class="grade-mini">${Mapa.STATUS.slice(0, 4).map(([k, n, cor]) => `<a class="mini-num" href="#/eventos"><b style="color:${cor}">${eventos.filter((e) => e.status === k).length}</b><span>${n}</span></a>`).join('')}</div>
-      ${eventos.length ? `<ul class="lista-ev">${eventos.slice(0, 8).map((e) => `<li><a href="#/eventos/${e.id}">${Mapa.etiqueta(e.status)}<b>${esc(e.local)} · ${esc(e.uf)}</b>
-        <small>${esc(e.tipo_evento || '')}${e.tipo_evento ? ' · ' : ''}${esc(e.unidade_sigla || '')} · ${esc(periodoEvento(e))}</small></a></li>`).join('')}</ul>
-        ${eventos.length > 8 ? `<p><a href="#/eventos">Ver todos os ${eventos.length} eventos ›</a></p>` : ''}`
-      : '<p class="vazio">Nenhum evento em acompanhamento. Registre em <a href="#/eventos">Eventos e alertas</a>.</p>'}</div>
-  </div>` : ''}
+  <div class="pd-painel">
+    <div class="cartao pd-nuc"><h2>Ações em aberto por UO</h2><div class="leg-sts estatica">${STS.map((k) => `<span class="leg-st"><i class="leg-q" style="background:${COR[k]}"></i>${esc(ROTULOS.status[k])}</span>`).join('')}</div>
+      ${barrasUO || '<p class="vazio">Nenhuma ação em aberto.</p>'}</div>
+    <div class="cartao"><h2>Presença da equipe · próximos 14 dias</h2><p class="sub">Pessoas trabalhando, de sobreaviso ou em missão${minUtil ? '; o traço marca a cobertura mínima' : ''}.</p>
+      ${g.escalas.length ? G.colunas(dias) : '<p class="vazio">Nenhuma escala lançada para os próximos dias. <a href="#/escalas">Abrir a escala diária</a></p>'}</div>
+  </div>
 
-  <div class="grade graficos">
-    <div class="cartao largo2"><div class="cab-graf"><div><h2>Presença da equipe — próximos 14 dias</h2>
-      <p class="sub">Pessoas trabalhando, de sobreaviso ou em missão em cada dia${minUtil ? '. O traço marca a cobertura mínima' : ''}. Passe o mouse sobre um dia para ver detalhes.</p></div></div>
-      <div class="g-legenda" style="margin-bottom:14px"><span><i style="background:${COR.serie}"></i>Presentes</span>${minUtil ? `<span><i class="tr"></i>Mínimo</span><span><i style="background:#dc3c3d"></i>Abaixo do mínimo</span>` : ''}<span><i class="fd"></i>Fim de semana/feriado</span></div>
-      ${temEscala ? G.colunas(dias) : `<p class="vazio">Nenhuma escala lançada para os próximos 14 dias. <a href="#/escalas">Abrir a escala diária</a></p>`}
-    </div>
-
-    <div class="cartao"><h2>Pautas ativas por unidade</h2><p class="sub">Clique numa barra para ver as pautas.</p>
-      ${G.barras(pautasUn, { vazio: 'Nenhuma pauta ativa.' })}
-      ${g.pautas.length ? `<h3>Situação de todas as pautas</h3>${G.composicao(sitP)}` : ''}
-    </div>
-
-    <div class="cartao"><h2>Sobreaviso — próximas quinzenas</h2><p class="sub">Vagas preenchidas em cada quinzena.</p>
-      ${quinz.length ? quinz.map((q) => `<a class="quinz" href="#/sobreaviso"><div><b>${esc(q.p.codigo)}</b> <span class="sub">${dataBR(q.p.inicio).slice(0, 5)} a ${dataBR(q.p.fim).slice(0, 5)}${q.p.descricao ? ' · ' + esc(q.p.descricao) : ''}</span></div>
-        <div class="quinz-l">${G.medidor(q.cheias, q.total, { classe: q.abertas ? 'g-atencao' : 'g-bom' })}<span>${q.cheias}/${q.total}</span></div>
-        ${q.abertas || q.conflitos ? `<small>${q.abertas ? `${q.abertas} em aberto` : ''}${q.abertas && q.conflitos ? ' · ' : ''}${q.conflitos ? `${q.conflitos} conflito(s) com férias` : ''}</small>` : '<small class="ok">Completa</small>'}</a>`).join('')
-      : '<p class="vazio">Nenhuma quinzena cadastrada para os próximos dias.</p>'}
-    </div>
-
-    ${linhasQ.length ? `<div class="cartao"><h2>Quadro por núcleo — atual × proposta</h2><p class="sub">A barra mostra quantos estão no núcleo; o traço escuro marca o quadro proposto.</p>
-      ${G.barras(linhasQ.map((l) => ({ ...l, href: '#/pessoas' })))}
-      <div class="g-legenda"><span><i style="background:${COR.serie}"></i>Atual</span><span><i class="tr escuro"></i>Proposta</span></div></div>` : ''}
-
-    <div class="cartao"><h2>Férias e afastamentos — próximos 30 dias</h2><p class="sub">${g.ferias.length} período(s) entre ${dataBR(hoje).slice(0, 5)} e ${dataBR(fim30).slice(0, 5)}${g.ferias.length > 10 ? ' (mostrando os 10 primeiros)' : ''}.</p>
+  <div class="pd-painel">
+    <div class="cartao pd-nuc"><h2>Pautas da Diretoria por núcleo</h2><p class="sub"><i class="leg-q" style="background:#2f80e2"></i> com ponto focal <i class="leg-q" style="background:#e3a33b"></i> sem ponto focal</p>
+      ${barrasNuc || '<p class="vazio">Nenhuma pauta.</p>'}</div>
+    <div class="cartao"><h2>Férias e afastamentos · próximos 30 dias</h2><p class="sub">${g.ferias.length ? `${g.ferias.length} período(s)${g.ferias.length > 8 ? ' (os 8 primeiros)' : ''}` : ''}</p>
       ${G.linhaTempo(fer, hoje, fim30, { vazio: 'Ninguém de férias nos próximos 30 dias.' })}
       ${fer.length ? `<div class="g-legenda"><span><i style="background:${COR.serie}"></i>Aprovadas</span><span><i class="pend"></i>Aguardando análise</span></div>` : ''}
-    </div>
-
-    <div class="cartao"><h2>Próximas ações da agenda</h2>
-      ${g.agenda.length ? `<ul class="agenda-mini">${g.agenda.map((a) => `<li><a href="#/agenda?busca=${encodeURIComponent(a.codigo || '')}">
+      ${g.agenda.length ? `<h3 style="margin-top:18px">Próximas ações da agenda</h3><ul class="agenda-mini">${g.agenda.slice(0, 4).map((a) => `<li><a href="#/agenda?busca=${encodeURIComponent(a.codigo || '')}">
         <span class="dia"><b>${a.data_inicio.slice(8, 10)}</b>${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(a.data_inicio.slice(5, 7)) - 1]}</span>
-        <span><b>${esc(a.titulo)}</b><small>${esc(ROTULOS.agendaTipo[a.tipo] || a.tipo || '')}${a.local ? ' · ' + esc(a.local) : ''}</small></span></a></li>`).join('')}</ul>`
-      : `<p class="vazio">Nenhuma missão, evento ou curso agendado. <a href="#/agenda">Abrir a agenda</a></p>`}
-    </div>
-
-    ${totTarefas ? `<div class="cartao"><h2>Ações e atividades</h2>
-      ${G.composicao(['a_fazer', 'iniciada', 'em_andamento', 'aguardando', 'bloqueada', 'concluida', 'sem_status'].filter((k) => st[k]).map((k) => ({ rotulo: ROTULOS.status[k], valor: st[k] || 0, cor: COR[k] })))}
-      ${d.tarefas_criticas.length ? `<h3>Prioridades e atrasos</h3><ul class="lista-simples">${d.tarefas_criticas.slice(0, 5).map((t) => `<li><a href="#/tarefas/${t.id}">${esc(t.titulo)}</a>
-        <span class="sub"> · ${esc(t.unidade_sigla)} · ${dataBR(t.prazo)}</span> ${t.prazo && t.prazo < d.data ? etq('atraso', 'Atrasada') : ''}</li>`).join('')}</ul>` : ''}</div>` : ''}
-  </div>
-
-  ${d.por_unidade ? `<details class="cartao"><summary><h2>Situação detalhada por núcleo e base regional</h2></summary><div class="tabela-wrap" style="margin-top:12px"><table>
-    <thead><tr><th>Unidade</th><th>Profissionais</th><th>Tarefas em aberto</th><th>Atrasadas</th><th>Pautas ativas</th><th>Última atualização</th></tr></thead>
-    <tbody>${d.por_unidade.map((u) => `<tr class="clicavel" data-ir="#/painel?unidade_id=${u.id}">
-      <td><b>${esc(u.sigla || '')}</b> ${esc(u.nome)}</td><td>${u.profissionais}</td>
-      <td>${u.abertas}</td><td>${u.atrasadas ? etq('atraso', u.atrasadas) : 0}</td><td>${porUn[u.id]?.valor || 0}</td><td>${u.ultima_atualizacao ? dataHoraBR(u.ultima_atualizacao) : '<span class="sub">—</span>'}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
+        <span><b>${esc(a.titulo)}</b><small>${esc(ROTULOS.agendaTipo[a.tipo] || a.tipo || '')}${a.local ? ' · ' + esc(a.local) : ''}</small></span></a></li>`).join('')}</ul>` : ''}</div>
+  </div>`;
   ligarFiltros(c);
   G.ligarDicas(c);
-  $$('[data-ir]', c).forEach((tr) => (tr.onclick = () => (location.hash = tr.dataset.ir)));
 }
 
-// ---------- tarefas ----------
 async function camposTarefa(t = {}) {
   const us = await usuariosAtribuiveis();
   const nomes = await nomesPessoas().catch(() => []);
@@ -1532,7 +1503,7 @@ async function novaPauta() {
   if (r) { aviso('Pauta registrada'); location.hash = '#/pautas/' + r.id; }
 }
 // "ASSESSORIA TÉCNICA" → "Assessoria técnica"; siglas (curtas ou com /) ficam como estão
-const nomeNucleo = (s) => { s = String(s || '').trim(); return !s ? '' : s.length <= 6 || /[\/\d]/.test(s) || s !== s.toUpperCase() ? s : s[0] + s.slice(1).toLowerCase(); };
+const nomeNucleo = (s) => { s = String(s || '').trim(); return !s ? '' : s.length <= 6 || (!/\s/.test(s) && !['DIRETORIA', 'SECRETARIA', 'GABINETE', 'ASSESSORIA', 'COORDENAÇÃO'].includes(s)) || /[\/\d]/.test(s) || s !== s.toUpperCase() ? s : s[0] + s.slice(1).toLowerCase(); };
 // Pautas da Diretoria: agendas permanentes (sem conclusão nem prazo)
 async function telaPautas(c) {
   const q = qs();
