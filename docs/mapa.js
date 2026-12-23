@@ -63,7 +63,9 @@ const Mapa = (() => {
     return o;
   }
   const legenda = () => `<div class="g-legenda m-leg">${STATUS.map(([, n, cor]) => `<span><i style="background:${cor}"></i>${n}</span>`).join('')}</div>`;
-  const etiqueta = (st) => { const s = ST[st] || ST.sem_informacao; return `<span class="m-etq" style="background:${s.cor};color:${s.tx}">${e(s.nome)}</span>`; };
+  // Tom de cada etapa para a etiqueta suave (o mapa continua com as cores cheias)
+  const TOM = { em_missao: '#0b1f52', em_preparacao: '#c27a1a', potencial_missao: '#1a56b8', acompanhamento: '#4f8fe0', sinal: '#7a5cc9', normalidade: '#3e9e66', sem_informacao: '#8a96a8' };
+  const etiqueta = (st) => { const s = ST[st] || ST.sem_informacao; return `<span class="m-etq" style="--c:${TOM[st] || '#8a96a8'};background:${s.cor};color:${s.tx}">${e(s.nome)}</span>`; };
   const nomeUF = (uf) => M.estados[uf]?.n || uf;
   return { svg, STATUS, ST, proj, situacaoPorUF, estadosPorSituacao, legenda, etiqueta, nomeUF, UFS: Object.keys(M.estados).sort() };
 })();

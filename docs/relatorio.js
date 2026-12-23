@@ -9,7 +9,7 @@ const BLOCOS_REL = [
   ['missoes', 'Missões', 'Missões em curso, em preparação e potenciais'],
   ['mapa', 'Mapa e monitoramento geral de eventos', 'Mapa do Brasil e tabelas por base'],
   ['alertas', 'Eventos — níveis de alerta', 'Mapa por nível de alerta, eventos classificados e resumos executivos pendentes'],
-  ['bases', 'Bases regionais (boletins)', 'Último boletim de cada base: fonte, ações e monitoramento'],
+  ['bases', 'Bases Regionais (boletins)', 'Último boletim de cada base: fonte, ações e monitoramento'],
   ['pautas', 'Pautas da Diretoria', 'Pautas ativas, situação e pontos focais'],
   ['acoes', 'Ações e atividades', 'Resumo por UO e situação, e ações vencidas'],
   ['prioritarias', 'Ações prioritárias', 'Prioritárias e de prioridade alta/crítica'],
@@ -111,7 +111,7 @@ function montarRelatorio(blocos, x, o) {
     bases: () => {
       const bases = S.unidades.filter((u) => u.tipo === 'base_regional' && u.ativa && (!x.un || u.id === Number(x.un)));
       const sem = bases.filter((b) => !x.boletins.some((y) => y.unidade_id === b.id));
-      return secao('Bases regionais', bases.filter((b) => !sem.includes(b)).map((b) => {
+      return secao('Bases Regionais', bases.filter((b) => !sem.includes(b)).map((b) => {
         const bol = x.boletins.find((y) => y.unidade_id === b.id);
         return `<div class="rel-base"><h3>${esc(b.nome)}${bol ? ` <small>· boletim de ${dataBR(bol.data)}${bol.nivel ? ' · ' + esc(bol.nivel) : ''}</small>` : ''}</h3>
           ${bol ? `${bol.fonte ? `<p class="rel-fonte">Fonte: ${esc(bol.fonte)}</p>` : ''}

@@ -29,11 +29,11 @@ const EV = (() => {
   const SEM = [null, 'Não classificado', '#c9d1dc', '#33415c', 'Faltam tipologia ou critérios para calcular o nível.'];
   const ROM = ['', 'I', 'II', 'III', 'IV', 'V'];
   const info = (n) => (n == null ? SEM : NIVEIS.find((x) => x[0] === n) || SEM);
-  const etq = (n, curto) => { const [, nome, cor, tx] = info(n); return `<span class="al-etq" style="background:${cor};color:${tx}">${esc(curto && n ? 'Nível ' + ROM[n] : nome)}</span>`; };
+  const etq = (n, curto) => { const [, nome, cor, tx] = info(n); return `<span class="al-etq" style="--c:${cor};background:${cor};color:${tx}">${esc(curto && n ? 'Nível ' + ROM[n] : nome)}</span>`; };
   const catEtq = (cs) => (cs || []).map((c) => `<span class="ev-cat ev-cat-${c}">${esc(CATS[c] || c)}</span>`).join(' ');
   const confEtq = (c) => (c ? `<span class="ev-conf ev-conf-${c}">${esc(CONF_CURTO[c])}</span>` : '');
   const etapaNome = (ev) => (!ev.ativo ? 'Encerrado' : Mapa.ST[ev.status]?.nome || ev.status);
-  const etapaEtq = (ev) => (ev.ativo ? Mapa.etiqueta(ev.status) : '<span class="m-etq" style="background:#eef1f5;color:#5b6b82">Encerrado</span>');
+  const etapaEtq = (ev) => (ev.ativo ? Mapa.etiqueta(ev.status) : '<span class="m-etq" style="--c:#8a96a8;background:#eef1f5;color:#5b6b82">Encerrado</span>');
 
   let cache = null;
   async function carregar(forcar) {
@@ -206,7 +206,7 @@ async function formEvento(ev, preset = {}) {
     const n = ev?.nivel_manual || r.nivel;
     const [, nome, cor, tx, desc] = EV.info(n);
     const pedeResumo = (n >= 3 || d.solicitacao_diretoria) && !ev?.resumo_solicitado_em;
-    $('[data-resultado]', form).innerHTML = `<div class="al-res-nivel" style="background:${cor};color:${tx}"><small>Nível de alerta${ev?.nivel_manual ? ' (ajuste manual)' : ''}</small><b>${esc(nome)}</b><span>${esc(desc)}</span></div>
+    $('[data-resultado]', form).innerHTML = `<div class="al-res-nivel" style="--c:${cor};background:${cor};color:${tx}"><small>Nível de alerta${ev?.nivel_manual ? ' (ajuste manual)' : ''}</small><b>${esc(nome)}</b><span>${esc(desc)}</span></div>
       <div>${r.semExtremo ? '<p class="sub" style="margin:0 0 6px">Os critérios chegaram ao grau máximo. O nível V – Extremo só é confirmado com estabelecimento de saúde afetado.</p>' : ''}
       ${pedeResumo ? '<p class="ev-aviso-resumo">Ao salvar, o <b>resumo executivo</b> será solicitado à base (prazo de 24 horas).</p>' : ''}
       ${r.pend.length ? `<ul class="al-pend">${r.pend.map((p) => `<li>⚠ ${esc(p)}</li>`).join('')}</ul>` : '<p class="sub" style="margin:0">Sem pendências.</p>'}</div>`;
@@ -270,7 +270,7 @@ async function telaEventos(c) {
       <h3 style="margin-top:16px">Sinais aguardando verificação (${novos.length})</h3>
       ${novos.length ? `<ul class="ev-sinais">${novos.slice(0, 8).map((e) => `<li><a href="#/eventos/${e.id}"><b>${esc(e.local)} · ${esc(e.uf)}</b></a> ${EV.confEtq(e.confiabilidade)}
         <span class="sub">${esc((e.tipologias.join(', ') || e.tipo_evento) || 'sem tipologia')} · ${esc(e.fonte_captacao || 'fonte não informada')} · ${dataBR(e.data_sinal)}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhum sinal novo.</p>'}
-      <details style="margin-top:12px"><summary>O que significa cada nível</summary><ul class="al-legenda-txt">${EV.NIVEIS.map(([, n, cor, tx, , lei]) => `<li><span class="al-etq" style="background:${cor};color:${tx}">${n}</span> ${esc(lei)};</li>`).join('')}</ul>
+      <details style="margin-top:12px"><summary>O que significa cada nível</summary><ul class="al-legenda-txt">${EV.NIVEIS.map(([, n, cor, tx, , lei]) => `<li><span class="al-etq" style="--c:${cor};background:${cor};color:${tx}">${n}</span> ${esc(lei)};</li>`).join('')}</ul>
         <p class="sub">Fonte: Portaria MIDR nº 2.458, de 30 de julho de 2026. Na classificação: nenhum alerta = I; grau 2 = II; grau 3 = III; grau máximo = IV; grau máximo com estabelecimento de saúde afetado = V.
         O nível é um alerta interno da FN-SUS e das bases e não substitui o alerta oficial da Defesa Civil.</p></details></div>
   </div>
@@ -333,7 +333,7 @@ async function telaEvento(c, id) {
       <button class="sec" data-encerrar>${ev.ativo ? 'Encerrar' : 'Reabrir'}</button>${podeMissoes() || podeGerir(ev.unidade_id) ? '<button class="sec" data-excluir>Excluir</button>' : ''}` : ''}</div></div>
   <div class="grade duas ev-det">
     <div class="cartao"><h2>Classificação</h2>
-      <div class="ev-nivel" style="background:${corN};color:${txN}"><small>Nível de alerta${ev.nivel_manual ? ' — ajuste manual' : ''}</small><b>${esc(nomeN)}</b><span>${esc(descN)}</span></div>
+      <div class="ev-nivel" style="--c:${corN};background:${corN};color:${txN}"><small>Nível de alerta${ev.nivel_manual ? ' — ajuste manual' : ''}</small><b>${esc(nomeN)}</b><span>${esc(descN)}</span></div>
       ${ev.nivel_manual ? `<p class="sub">Calculado pelos critérios: <b>${esc(EV.info(ev.nivel_calculado)[1])}</b>. Justificativa do ajuste: ${esc(ev.nivel_justificativa)}</p>` : ''}
       ${(ev.pendencias || []).length ? `<ul class="al-pend">${ev.pendencias.map((x) => `<li>⚠ ${esc(x)}</li>`).join('')}</ul>` : ''}
       ${ks.length ? `<table class="ev-crit"><tbody>${ks.map((k) => { const v = ev.respostas[k.codigo]; const r = EV.pontosDe(k, v);

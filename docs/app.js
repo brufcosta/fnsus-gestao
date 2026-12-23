@@ -174,7 +174,7 @@ function telaLogin(modo = 'entrar') {
   if (!D.configurado) return telaConfiguracao();
   const primeiro = modo === 'primeiro';
   $('#app').innerHTML = `<div class="login"><form>
-    <div class="marca">FN<span>-SUS</span></div><p>${primeiro ? 'Primeiro acesso: crie sua senha' : 'Sistema Gerencial — acesso restrito'}</p>
+    <div class="marca"><img src="img/fnsus-logo.png" alt="Força Nacional do SUS"></div><p>${primeiro ? 'Primeiro acesso: crie sua senha' : 'Sistema Gerencial — acesso restrito'}</p>
     ${primeiro ? '<div class="destaque" style="margin-top:0">Use o e-mail que a coordenação cadastrou para você.</div>' : ''}
     <div class="campo"><label>E-mail</label><input name="email" type="email" autocomplete="username" required></div>
     <div class="campo"><label>${primeiro ? 'Crie uma senha' : 'Senha'}</label><input name="senha" type="password" autocomplete="${primeiro ? 'new-password' : 'current-password'}" required>
@@ -266,7 +266,7 @@ const SECOES = () => [
   ['#/instrumentos', [['#/instrumentos', 'Contratos, compras e TED']]],
   ['#/rh', S.me.perfil === 'profissional' ? [['#/rh', 'Meus dados']] : [['#/rh', 'Cadastro da equipe'], ...(ehGestor() ? [['#/pessoas', 'Visão gerencial']] : [])]],
   ['#/calendario', [['#/calendario', 'Quem está disponível'], ['#/escalas', 'Escala diária / recesso'], ['#/sobreaviso', 'Sobreaviso'], ['#/ferias', 'Férias e afastamentos']]],
-  ['#/bases', [['#/bases', 'Bases regionais'], ...NUCLEOS_MENU.map((sg) => unidadePorSigla(sg)).filter(Boolean).map((u) => [`#/nucleos/${u.id}`, u.sigla])]],
+  ['#/bases', [['#/bases', 'Bases Regionais'], ...NUCLEOS_MENU.map((sg) => unidadePorSigla(sg)).filter(Boolean).map((u) => [`#/nucleos/${u.id}`, u.sigla])]],
   ...(ADMIN_ABAS().length ? [[ADMIN_ABAS()[0][0], ADMIN_ABAS()]] : []),
 ];
 // Seção e aba da rota atual (a aba de prefixo mais longo vence: #/eventos/criterios antes de #/eventos)
@@ -290,21 +290,23 @@ const MENU = () => [
   ['#/rh', S.me.perfil === 'profissional' ? 'Meus dados' : 'Equipe', 'rh'],
   ['#/calendario', 'Disponibilidade', 'calendario'],
   ['Estrutura'],
-  ['#/bases', 'Núcleos e bases', 'base'],
+  ['#/bases', 'Núcleos e Bases Regionais', 'base'],
   ...(ADMIN_ABAS().length ? [[ADMIN_ABAS()[0][0], 'Administração', 'usuarios']] : []),
 ];
 function moldura() {
   const iniciais = (S.me.nome || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
   $('#app').innerHTML = `<div class="layout"><aside class="lateral">
-    <div class="marca"><span class="logo">FN</span><div>FN<span>-SUS</span><small>Sistema Gerencial</small></div>
+    <div class="marca"><a href="#/painel" class="marca-logo"><img class="logo-claro" src="img/fnsus-logo.png" alt="Força Nacional do SUS"><img class="logo-escuro" src="img/fnsus-logo-branco.png" alt="Força Nacional do SUS"><small>Sistema Gerencial</small></a>
       <button class="menu-btn" data-menu aria-label="Abrir menu">${IC('<path d="M4 7h16M4 12h16M4 17h16"/>')}</button></div>
     <nav>${MENU().map((m) => (m.length === 1 ? `<div class="grupo">${m[0]}</div>` : `<a href="${m[0]}">${ICONES_MENU[m[2]] || ''}<span>${esc(m[1])}</span></a>`)).join('')}</nav>
     <div class="usuario"><span class="avatar">${esc(iniciais)}</span><div><b>${esc(S.me.nome)}</b>${esc(ROTULOS.perfil[S.me.perfil])}${S.me.unidade_nome ? ' · ' + esc(S.me.unidade_nome) : ''}
       <div class="acoes"><button class="link" data-senha>Alterar senha</button><button class="link" data-sair>Sair</button></div></div></div>
+    <label class="interruptor tema"><input type="checkbox" data-tema ${document.body.classList.contains('escuro') ? 'checked' : ''}><span class="trilho"></span>Modo escuro</label>
   </aside><main id="conteudo"></main></div>`;
   $('[data-sair]').onclick = tentar(async () => { await D.sair(); S.me = null; history.replaceState(null, '', location.pathname); telaLogin(); });
   $('[data-senha]').onclick = () => telaTrocaSenha(false);
   $('[data-menu]').onclick = () => $('.lateral').classList.toggle('aberto');
+  $('[data-tema]').onchange = (e) => { document.body.classList.toggle('escuro', e.target.checked); try { localStorage.setItem('fnsus-tema', e.target.checked ? 'escuro' : 'claro'); } catch (_) { /* sem armazenamento */ } };
   $$('.lateral nav a').forEach((a) => a.addEventListener('click', () => $('.lateral').classList.remove('aberto')));
 }
 
@@ -362,6 +364,16 @@ async function navegar() {
     if (e.status === 401) { S.me = null; return telaLogin(); }
     c.innerHTML = `<div class="cartao erro">${esc(e.message)}</div>`;
   }
+  montarCabecalho(tela, c);
+}
+// O 1º bloco de título da tela vira a faixa azul; as abas da área entram logo abaixo do título
+function montarCabecalho(tela, c) {
+  const abas = tela.querySelector(':scope > nav.abas');
+  const topo = c.querySelector(':scope > .topo') || c.querySelector(':scope > div > .topo:first-child');
+  if (!topo) return;
+  topo.classList.add('faixa');
+  const titulo = topo.firstElementChild;
+  if (abas && titulo) { titulo.appendChild(abas); abas.classList.add('na-faixa'); }
 }
 window.addEventListener('hashchange', navegar);
 const qs = () => new URLSearchParams(location.hash.split('?')[1] || '');
@@ -376,6 +388,7 @@ function ligarFiltros(c) {
   });
 }
 
+try { if (localStorage.getItem('fnsus-tema') === 'escuro') document.body.classList.add('escuro'); } catch (_) { /* sem armazenamento */ }
 async function iniciar() {
   if (!D.configurado) return telaConfiguracao();
   try { S.me = await D.me(); } catch (e) { S.me = null; telaLogin(); if (e.status !== 401) aviso(e.message, true); return; }
@@ -529,7 +542,7 @@ async function telaPainel(c) {
 
   ${eventos.length || ehGlobal() ? `<div class="grade mapa-grade painel-mapa">
     <div class="cartao"><div class="topo" style="margin:0"><h2 style="margin:0">Onde a FN-SUS está atuando</h2><a class="botao sec peq" href="#/eventos">Eventos e alertas ›</a></div>
-      <p class="sub">Situação mais grave por estado e bases regionais.</p>
+      <p class="sub">Situação mais grave por estado e Bases Regionais.</p>
       ${Mapa.svg({ estados: Mapa.estadosPorSituacao(eventos), marcadores: S.unidades.filter((u) => u.tipo === 'base_regional' && u.ativa && u.latitude != null)
         .map((u) => ({ lat: u.latitude, lon: u.longitude, rotulo: u.sigla, cor: '#0f7e86', href: `#/bases/${u.id}`, dica: `${u.nome} — ${u.cidade || ''}` })) })}${Mapa.legenda()}</div>
     <div class="cartao"><h2>Missões e eventos em acompanhamento</h2>
@@ -1038,7 +1051,7 @@ async function telaUnidades(c) {
     { nome: 'uf', rotulo: 'UF', extra: 'maxlength="2"' }, { nome: 'cidade', rotulo: 'Cidade' },
     { nome: 'ativa', rotulo: 'Situação', tipo: 'select', vazio: false, opcoes: [{ value: 1, label: 'Ativa' }, { value: 0, label: 'Inativa' }] },
   ];
-  c.innerHTML = `<div class="topo"><div><h1>Núcleos e bases regionais</h1><p class="sub">Unidades que acessam o sistema. Edite nomes e siglas conforme a estrutura oficial.</p></div>
+  c.innerHTML = `<div class="topo"><div><h1>Núcleos e Bases Regionais</h1><p class="sub">Unidades que acessam o sistema. Edite nomes e siglas conforme a estrutura oficial.</p></div>
     <div class="acoes"><button data-novo>+ Nova unidade</button></div></div>
   <div class="tabela-wrap"><table><thead><tr><th>Sigla</th><th>Nome</th><th>Tipo</th><th>Localização</th><th>Situação</th><th></th></tr></thead>
   <tbody>${S.unidades.map((u) => `<tr><td><b>${esc(u.sigla || '')}</b></td><td>${esc(u.nome)}</td><td>${etq(u.tipo, ROTULOS.tipoUnidade[u.tipo])}</td>
@@ -1128,7 +1141,7 @@ async function telaGestaoPessoas(c) {
   }).filter((b) => b.ativos || b.vagas);
   c.innerHTML = `<div class="topo"><div><h1>Painel de gestão de pessoas</h1><p class="sub">Diretoria da Força Nacional do SUS · ${dataBR(hojeISO())}</p></div>
     <div class="filtros"><div class="campo"><label>Mostrar</label><select data-filtro="grupo"><option value="">Todos</option>
-    <option value="gab" ${grupo === 'gab' ? 'selected' : ''}>Gabinete (núcleos)</option><option value="base" ${grupo === 'base' ? 'selected' : ''}>Bases regionais</option></select></div></div></div>
+    <option value="gab" ${grupo === 'gab' ? 'selected' : ''}>Gabinete (núcleos)</option><option value="base" ${grupo === 'base' ? 'selected' : ''}>Bases Regionais</option></select></div></div></div>
   <div class="grade kpi">
     ${kpi(ocup.length, 'Total de profissionais')}${kpi(vagas.length, '<a href="#/rh?situacao=vaga">Vagas em aberto</a>', vagas.length)}
     ${kpi(pct(pres, ocup.length), 'Trabalho presencial')}${kpi(fora, 'Atuação fora de Brasília/DF')}
@@ -1144,7 +1157,7 @@ async function telaGestaoPessoas(c) {
     <div class="tabela-wrap"><table><thead><tr><th>Eixo / núcleo</th><th>Atual</th><th>Proposta</th><th>Aguardando autorização GAB/SAES</th><th>Déficit de profissionais</th><th>Variação (proposta − atual)</th></tr></thead>
     <tbody>${linhasQ.map((l) => `<tr><td>${esc(l.n)}</td><td>${l.atual}</td><td>${l.prop ?? '—'}</td><td>${l.ag}</td><td>${l.def ? etq('alta', l.def) : l.def ?? '—'}</td><td>${l.vari ?? '—'}</td></tr>`).join('')}
     <tr><td><b>TOTAL</b></td><td><b>${tot.atual}</b></td><td><b>${tot.prop}</b></td><td><b>${tot.ag}</b></td><td><b>${tot.def}</b></td><td><b>${tot.prop - tot.atual}</b></td></tr></tbody></table></div>
-    <p class="sub" style="margin:8px 0 0">"Atual" é contado automaticamente a partir do cadastro do Gabinete (sem bases regionais, vagas em aberto e desligados). As bases têm o quadro próprio abaixo.</p></div>
+    <p class="sub" style="margin:8px 0 0">"Atual" é contado automaticamente a partir do cadastro do Gabinete (sem Bases Regionais, vagas em aberto e desligados). As bases têm o quadro próprio abaixo.</p></div>
   ${bases.length ? `<div class="cartao"><h2>Quadro por base regional × situação funcional</h2><div class="tabela-wrap"><table><thead><tr><th>Base regional</th><th>Ativo</th><th>Vaga em aberto</th><th>Total</th></tr></thead>
     <tbody>${bases.map((b) => `<tr class="clicavel" data-ir="#/rh?unidade_id=${b.u.id}"><td>${esc(b.u.nome)} <span class="sub">${esc(b.u.cidade || '')}</span></td><td>${b.ativos}</td><td>${b.vagas ? etq('alta', b.vagas) : 0}</td><td>${b.ativos + b.vagas}</td></tr>`).join('')}
     <tr><td><b>TOTAL</b></td><td><b>${bases.reduce((a, b) => a + b.ativos, 0)}</b></td><td><b>${bases.reduce((a, b) => a + b.vagas, 0)}</b></td><td><b>${bases.reduce((a, b) => a + b.ativos + b.vagas, 0)}</b></td></tr></tbody></table></div></div>` : ''}`;

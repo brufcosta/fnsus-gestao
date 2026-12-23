@@ -462,7 +462,7 @@ async function telaCalendario(c) {
         return `<td class="${fds(iso) ? 'fds' : ''} ${iso === hoje ? 'hoje' : ''} ${cl}" title="${esc(u.sigla || u.nome)} · ${dataBR(iso)}: ${fora} fora de ${eq.length}${sobre ? ` · ${sobre} em sobreaviso` : ''}">${fora || ''}${sobre ? '<i class="pt-s"></i>' : ''}</td>`;
       }).join('')}</tr>`;
     };
-    const blocos = [['nucleo', 'Núcleos'], ['base_regional', 'Bases regionais']].map(([t, n]) => {
+    const blocos = [['nucleo', 'Núcleos'], ['base_regional', 'Bases Regionais']].map(([t, n]) => {
       const us = unidades.filter((u) => u.tipo === t);
       return us.length ? `<tr class="grupo"><th colspan="${dias.length + 1}">${n}</th></tr>${us.map(linha).join('')}` : '';
     }).join('');
