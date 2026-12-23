@@ -1577,19 +1577,13 @@ async function telaPautas(c) {
     fPes && ['pessoa', `Pessoa: ${fPes}`],
     fAl && ALERTAS[fAl] && ['alerta', ALERTAS[fAl][0][0].toUpperCase() + ALERTAS[fAl][0].slice(1)],
   ].filter(Boolean);
-  const CARDS = [
-    ['', 'pautas', '', '#1a56b8', base.length, !fSit && !fPri],
-    ['em_andamento', 'em andamento', '', '#2f80e2', base.filter((p) => p.situacao === 'em_andamento').length, fSit === 'em_andamento'],
-    ['concluido', 'concluídas', '', '#00a383', base.filter((p) => p.situacao === 'concluido').length, fSit === 'concluido'],
-    ['pri', 'prioritárias', '', '#dc3c3d', base.filter(prioritaria).length, !!fPri],
-  ];
   c.innerHTML = `<div class="topo"><div><h1>Pautas da Diretoria</h1><p class="sub">Agendas permanentes acompanhadas pela Diretoria</p></div>
     <div class="acoes">${ehGestor() ? '<button data-nova>+ Nova pauta</button>' : ''}<button class="sec" data-csv>Exportar CSV</button></div></div>
   <div class="cartao aa-barra-filtros">
     ${ehGlobal() ? `<select data-filtro="unidade_id" aria-label="Unidade"><option value="">Todas as unidades</option>${optUnidades().map((o) => `<option value="${o.value}" ${un === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}
     <input type="search" data-busca value="${esc(q.get('busca') || '')}" placeholder="Buscar pauta, núcleo ou pessoa…" aria-label="Buscar">
   </div>
-  <div class="pd-cards">${CARDS.map(([k, t, s, cor, n, sel]) => `<button class="cartao aa-at ${sel ? 'sel' : ''}" data-card="${k}" style="--c:${cor}"><b>${n}</b><span>${t}</span>${s ? `<small>${s}</small>` : ''}</button>`).join('')}</div>
+  <div class="cartao pd-total" style="--c:#1a56b8"><b>${base.length}</b><span>${base.length === 1 ? 'pauta acompanhada' : 'pautas acompanhadas'}</span></div>
   <div class="pd-painel">
     <div class="cartao pd-nuc"><h2>Por núcleo</h2><p class="sub"><i class="leg-q" style="background:#2f80e2"></i> com ponto focal <i class="leg-q" style="background:#e3a33b"></i> sem ponto focal · clique para filtrar</p>${barrasNuc || '<p class="vazio">Sem pautas.</p>'}</div>
     <div class="cartao aa-pessoas"><h2>Carga por pessoa</h2><p class="sub"><i class="leg-q" style="background:#1a56b8"></i> ponto focal <i class="leg-q" style="background:#9cc0ef"></i> apoio · clique no nome para filtrar</p>
@@ -1614,10 +1608,6 @@ async function telaPautas(c) {
   const alterna = (k, v) => setQs({ [k]: q.get(k) === v ? '' : v });
   $$('button[data-nuc]', c).forEach((b) => (b.onclick = () => alterna('nucleo', b.dataset.nuc)));
   $$('button[data-pes]', c).forEach((b) => (b.onclick = () => alterna('pessoa', b.dataset.pes)));
-  $$('[data-card]', c).forEach((b) => (b.onclick = () => { const k = b.dataset.card;
-    if (!k) setQs({ situacao: '', prioritarias: '' });
-    else if (k === 'pri') alterna('prioritarias', '1');
-    else alterna('situacao', k); }));
   $$('[data-tira]', c).forEach((b) => (b.onclick = () => setQs({ [b.dataset.tira]: '' })));
   const lp = $('[data-limpa]', c);
   if (lp) lp.onclick = () => setQs({ nucleo: '', pessoa: '', alerta: '', situacao: '', prioritarias: '' });
