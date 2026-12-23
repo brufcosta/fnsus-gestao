@@ -874,3 +874,11 @@ body.escuro .etq.critica, body.escuro .etq.atraso { color: #ff9a9c; }
 .pd-painel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .pd-painel .aa-pessoas { margin: 0; }
 @media (max-width: 900px) { .pd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pd-painel { grid-template-columns: minmax(0, 1fr); } }
+/* Ações e atividades no padrão de Pautas da Diretoria */
+.pd-cards.cinco { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.leg-sts { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 2px 0 12px; }
+.leg-st { background: none; border: 0; box-shadow: none; color: var(--texto-2, #5b6b82); font: 500 .85rem Inter, sans-serif; padding: 3px 8px; border-radius: 999px; cursor: pointer; }
+.leg-st:hover, .leg-st.sel { background: rgba(26,86,184,.1); color: inherit; transform: none; box-shadow: none; }
+.leg-st.apagado { opacity: .45; }
+.leg-st .leg-q { margin-left: 0; }
+@media (max-width: 900px) { .pd-cards.cinco { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

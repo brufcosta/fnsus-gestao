@@ -263,7 +263,7 @@ const SECOES = () => [
   ['#/eventos', [['#/eventos', 'Eventos'], ...(podeMissoes() ? [['#/eventos/criterios', 'Fontes e critérios']] : [])]],
   ['#/agenda', [['#/agenda', 'Lista'], ['#/agenda/calendario', 'Calendário do mês']]],
   ['#/pautas', [['#/pautas', 'Pautas da Diretoria']]],
-  ['#/tarefas', [['#/tarefas', 'Todas'], ['#/prioritarias', 'Prioritárias']]],
+  ['#/tarefas', [['#/tarefas', 'Ações e atividades']]],
   ['#/instrumentos', [['#/instrumentos', 'Contratos, compras e TED']]],
   ['#/rh', S.me.perfil === 'profissional' ? [['#/rh', 'Meus dados']] : [['#/rh', 'Cadastro da equipe'], ...(ehGestor() ? [['#/pessoas', 'Visão gerencial']] : [])]],
   ['#/calendario', [['#/calendario', 'Quem está disponível'], ['#/escalas', 'Escala diária / recesso'], ['#/sobreaviso', 'Sobreaviso'], ['#/ferias', 'Férias e afastamentos']]],
@@ -336,7 +336,7 @@ const ROTAS = [
   [/^#\/bases$/, telaBases],
   [/^#\/bases\/(\d+)$/, telaBase],
   [/^#\/nucleos\/(\d+)$/, telaNucleo],
-  [/^#\/prioritarias$/, telaPrioritarias],
+  [/^#\/prioritarias$/, () => { const p = qs(); p.set('prioritarias', '1'); location.replace('#/tarefas?' + p); }],
   [/^#\/instrumentos$/, telaInstrumentos],
   [/^#\/calendario$/, telaCalendario],
   [/^#\/agenda\/calendario$/, telaAgendaCalendario],
@@ -707,25 +707,26 @@ function rosca(itens, total, centro, legenda) {
 }
 async function telaTarefas(c) {
   const q = qs();
-  const base = await D.tarefas({ unidade_id: q.get('unidade_id'), tipo: q.get('tipo'), busca: q.get('busca'), minhas: q.get('minhas') });
-  const fSt = q.get('status'), fUo = q.get('uo'), fAt = q.get('atrasadas'), fPa = q.get('parada'), fSp = q.get('semprazo');
+  // o tipo é filtrado aqui (e não no banco) para os botões de tipo ficarem sempre visíveis
+  const geral = await D.tarefas({ unidade_id: q.get('unidade_id'), busca: q.get('busca'), minhas: q.get('minhas') });
+  const fTipo = q.get('tipo') || '';
+  const base = geral.filter((t) => !fTipo || t.tipo === fTipo);
+  const fSt = q.get('status'), fUo = q.get('uo'), fPes = q.get('pessoa'), fAt = q.get('atrasadas'), fPri = q.get('prioritarias');
   const uoDe = (t) => t.uo || '(sem UO)';
+  const prioritaria = (t) => t.prioritaria || ['alta', 'critica'].includes(t.prioridade);
   const parada = (t) => !ENCERRADA.includes(t.status) && (diasDesde(t.ultima_atualizacao || t.atualizado_em) ?? 0) > DIAS_PARADA;
-  const semPrazo = (t) => !ENCERRADA.includes(t.status) && t.tipo !== 'rotina' && !t.prazo && !t.prazo_texto;
-  const lista = base.filter((t) => (!fSt || t.status === fSt) && (!fUo || uoDe(t) === fUo) && (!fAt || t.atrasada) && (!fPa || parada(t)) && (!fSp || semPrazo(t)));
-  const total = base.length;
-  // situação (rosca)
+  const lista = base.filter((t) => (!fSt || t.status === fSt) && (!fUo || uoDe(t) === fUo) && (!fPes || (t.responsavel_nome || '(sem responsável)') === fPes)
+    && (!fAt || t.atrasada) && (!fPri || prioritaria(t)));
   const STS = Object.keys(ROTULOS.status).filter((k) => base.some((t) => t.status === k));
-  const nSt = Object.fromEntries(STS.map((k) => [k, base.filter((t) => t.status === k).length]));
-  const concl = nSt.concluida || 0;
-  const fatias = STS.map((k) => ({ k, rotulo: ROTULOS.status[k], valor: nSt[k], cor: COR[k], apagado: fSt && fSt !== k }));
-  // atenção
-  const ATENCAO = [
-    ['atrasadas', 'vencidas', 'prazo já passou', base.filter((t) => t.atrasada).length, '#dc3c3d'],
-    ['parada', 'sem atualização', `há mais de ${DIAS_PARADA} dias`, base.filter(parada).length, '#f47230'],
-    ['semprazo', 'sem prazo', 'ações em aberto sem data', base.filter(semPrazo).length, '#8a96a8'],
+  // cards de números (cada um filtra a lista)
+  const CARDS = [
+    ['', 'registros', '#1a56b8', base.length, !fSt && !fPri && !fAt],
+    ['em_andamento', 'em andamento', '#2f80e2', base.filter((t) => t.status === 'em_andamento').length, fSt === 'em_andamento'],
+    ['concluida', 'concluídas', '#00a383', base.filter((t) => t.status === 'concluida').length, fSt === 'concluida'],
+    ['pri', 'prioritárias', '#dc3c3d', base.filter(prioritaria).length, !!fPri],
+    ['venc', 'vencidas', '#f47230', base.filter((t) => t.atrasada).length, !!fAt],
   ];
-  // por UO (barras empilhadas)
+  // por UO (barras empilhadas pela situação)
   const uos = [...new Set(base.map(uoDe))].map((uo) => ({ uo, l: base.filter((t) => uoDe(t) === uo) })).sort((a, b) => b.l.length - a.l.length);
   const maxUo = Math.max(1, ...uos.map((x) => x.l.length));
   const barrasUO = uos.map(({ uo, l }) => {
@@ -739,30 +740,42 @@ async function telaTarefas(c) {
       <div class="uo-trilho"><div class="uo-barra" style="width:${(l.length / maxUo) * 100}%">${segs}</div></div>
       <span class="uo-total"><b>${l.length}</b>${vencidas ? ` <span class="uo-venc" title="vencidas">${vencidas} venc.</span>` : ''}</span></div>`;
   }).join('');
+  const legSt = STS.map((k) => `<button class="leg-st ${fSt === k ? 'sel' : ''} ${fSt && fSt !== k ? 'apagado' : ''}" data-st="${k}"><i class="leg-q" style="background:${COR[k]}"></i>${esc(ROTULOS.status[k])}</button>`).join('');
+  // carga por responsável (em aberto, com as vencidas em destaque)
+  const carga = {};
+  base.filter((t) => !ENCERRADA.includes(t.status)).forEach((t) => { const x = (carga[t.responsavel_nome || '(sem responsável)'] ||= { n: 0, v: 0 }); x.n++; if (t.atrasada) x.v++; });
+  const pessoas = Object.entries(carga).sort((a, b) => b[1].n - a[1].n || b[1].v - a[1].v);
+  const TOP = 12, maxP = Math.max(1, ...pessoas.map(([, x]) => x.n));
+  const listaPes = (q.get('todaspessoas') ? pessoas : pessoas.slice(0, TOP)).map(([n, x]) => `<div class="uo-linha pes ${fPes === n ? 'sel' : ''} ${fPes && fPes !== n ? 'apagado' : ''}">
+    <button class="uo-nome" data-pes="${esc(n)}" title="${esc(n)}">${esc(n)}</button>
+    <div class="uo-trilho"><div class="uo-barra" style="width:${(x.n / maxP) * 100}%" data-tip="${esc(n)}: ${x.n} em aberto${x.v ? `, ${x.v} vencida(s)` : ''}">
+      ${x.n - x.v ? `<span class="seg" style="width:${((x.n - x.v) / x.n) * 100}%;background:#1a56b8"></span>` : ''}${x.v ? `<span class="seg" style="width:${(x.v / x.n) * 100}%;background:#f47230"></span>` : ''}</div></div>
+    <span class="uo-total"><b>${x.n}</b></span></div>`).join('');
   // filtros ativos (chips)
   const chips = [
     fSt && ['status', `Situação: ${ROTULOS.status[fSt] || fSt}`],
+    fPri && ['prioritarias', 'Prioritárias'],
+    fAt && ['atrasadas', 'Vencidas'],
     fUo && ['uo', `UO: ${uoCurta(fUo) || fUo}`],
-    ...ATENCAO.filter(([k]) => q.get(k)).map(([k, t]) => [k, t[0].toUpperCase() + t.slice(1)]),
+    fPes && ['pessoa', `Responsável: ${fPes}`],
   ].filter(Boolean);
-  const tipos = Object.keys(ROTULOS.tipoTarefa).filter((k) => base.some((t) => t.tipo === k) || q.get('tipo') === k);
+  const tipos = Object.keys(ROTULOS.tipoTarefa).filter((k) => geral.some((t) => t.tipo === k) || fTipo === k);
   const LIM = 25, todas = q.get('todas');
   const linhas = todas ? lista : lista.slice(0, LIM);
-  c.innerHTML = `<div class="topo"><div><h1>Ações e atividades</h1><p class="sub">${total} registros · ${pct(concl, total)} concluídos${ehGlobal() && q.get('unidade_id') ? ' · ' + esc((S.unidades.find((u) => String(u.id) === q.get('unidade_id')) || {}).sigla || '') : ''}</p></div>
+  c.innerHTML = `<div class="topo"><div><h1>Ações e atividades</h1><p class="sub">Ações, atividades e rotinas das unidades</p></div>
     <div class="acoes"><button data-nova>+ Nova ação / atividade</button><button class="sec" data-csv>Exportar CSV</button></div></div>
     <div class="cartao aa-barra-filtros">
       ${ehGlobal() ? `<select data-filtro="unidade_id" aria-label="Unidade"><option value="">Todas as unidades</option>${optUnidades().map((o) => `<option value="${o.value}" ${String(q.get('unidade_id')) === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}
-      ${tipos.length > 1 ? `<div class="segmentos">${[['', 'Todos'], ...tipos.map((k) => [k, ROTULOS.tipoTarefa[k]])].map(([k, n]) => `<button data-tipo="${k}" class="${(q.get('tipo') || '') === k ? 'sel' : ''}">${esc(n)}</button>`).join('')}</div>` : ''}
       <input type="search" data-busca value="${esc(q.get('busca') || '')}" placeholder="Buscar demanda, responsável…" aria-label="Buscar">
+      ${tipos.length > 1 ? `<div class="segmentos" role="group" aria-label="Tipo">${[['', 'Todos'], ...tipos.map((k) => [k, ROTULOS.tipoTarefa[k]])].map(([k, n]) => `<button data-tipo="${k}" class="${fTipo === k ? 'sel' : ''}" aria-pressed="${fTipo === k}">${esc(n)}</button>`).join('')}</div>` : ''}
       <label class="interruptor"><input type="checkbox" data-filtro="minhas" ${q.get('minhas') ? 'checked' : ''}><span class="trilho"></span>Só as minhas</label>
     </div>
-  <div class="aa-painel">
-    <div class="cartao aa-sit"><h2>Situação</h2>
-      <div class="aa-sit-corpo">${rosca(fatias, total || 1, pct(concl, total), 'concluídas')}
-        <ul class="aa-leg">${fatias.map((f) => `<li><button data-st="${f.k}" class="${fSt === f.k ? 'sel' : ''} ${f.apagado ? 'apagado' : ''}"><i style="background:${f.cor}"></i>${esc(f.rotulo)}<b>${f.valor}</b></button></li>`).join('')}</ul></div></div>
-    <div class="aa-atencao">${ATENCAO.map(([k, t, s, n, cor]) => `<button class="cartao aa-at ${q.get(k) ? 'sel' : ''}" data-at="${k}" style="--c:${cor}" ${n ? '' : 'disabled'}>
-      <b>${n}</b><span>${t}</span><small>${s}</small></button>`).join('')}</div>
-    <div class="cartao aa-uo"><h2>Por UO responsável</h2><p class="sub">Clique em uma barra ou em uma cor para filtrar a lista.</p>${barrasUO || '<p class="vazio">Sem registros.</p>'}</div>
+  <div class="pd-cards cinco">${CARDS.map(([k, t, cor, n, sel]) => `<button class="cartao aa-at ${sel ? 'sel' : ''}" data-card="${k}" style="--c:${cor}"><b>${n}</b><span>${t}</span></button>`).join('')}</div>
+  <div class="pd-painel">
+    <div class="cartao pd-nuc"><h2>Por UO responsável</h2><div class="leg-sts">${legSt}</div>${barrasUO || '<p class="vazio">Sem registros.</p>'}</div>
+    <div class="cartao aa-pessoas"><h2>Carga por responsável</h2><p class="sub">Em aberto · <i class="leg-q" style="background:#1a56b8"></i> no prazo ou sem prazo <i class="leg-q" style="background:#f47230"></i> vencidas · clique no nome para filtrar</p>
+      ${listaPes || '<p class="vazio">Nada em aberto.</p>'}
+      ${pessoas.length > TOP && !q.get('todaspessoas') ? `<p style="margin:10px 0 0"><button class="sec peq" data-todaspes>Ver todos os ${pessoas.length} responsáveis</button></p>` : ''}</div>
   </div>
   <div class="cartao aa-lista">
     <div class="aa-cab"><h2>${lista.length} ${lista.length === 1 ? 'registro' : 'registros'}</h2>
@@ -771,7 +784,7 @@ async function telaTarefas(c) {
     <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>Demanda</th><th>Responsável</th><th>Situação</th><th>Prazo</th><th>Atualizado</th></tr></thead>
     <tbody>${linhas.map((t) => { const d = diasDesde(t.ultima_atualizacao || t.atualizado_em);
       return `<tr class="clicavel" data-id="${t.id}"><td><b>${esc(t.titulo)}</b><div class="sub" style="margin:0">${[ROTULOS.tipoTarefa[t.tipo], uoCurta(t.uo), ehGlobal() && !q.get('unidade_id') ? t.unidade_sigla : ''].filter(Boolean).map(esc).join(' · ')}
-        ${t.prioritaria ? etq('critica', 'Prioritária') : ''}</div></td>
+        ${prioritaria(t) ? etq('critica', 'Prioritária') : ''}</div></td>
       <td>${esc(t.responsavel_nome || '—')}</td>
       <td>${etq(t.status, ROTULOS.status[t.status] || t.status)}${t.progresso ? `<div style="margin-top:4px">${barra(t.progresso)}</div>` : ''}</td>
       <td>${t.prazo ? dataBR(t.prazo) : esc(t.prazo_texto || '—')}${t.atrasada ? ' ' + etq('atraso', 'Vencida') : ''}</td>
@@ -785,14 +798,21 @@ async function telaTarefas(c) {
   $$('[data-st]', c).forEach((el) => (el.onclick = (e) => { e.preventDefault();
     if (el.dataset.uo !== undefined) setQs({ uo: el.dataset.uo, status: fSt === el.dataset.st && fUo === el.dataset.uo ? '' : el.dataset.st, todas: '' });
     else alterna('status', el.dataset.st); }));
-  $$('button.uo-nome', c).forEach((b) => (b.onclick = () => alterna('uo', b.dataset.uo)));
-  $$('[data-at]', c).forEach((b) => (b.onclick = () => alterna(b.dataset.at, '1')));
+  $$('button.uo-nome[data-uo]', c).forEach((b) => (b.onclick = () => alterna('uo', b.dataset.uo)));
+  $$('button[data-pes]', c).forEach((b) => (b.onclick = () => alterna('pessoa', b.dataset.pes)));
+  $$('[data-card]', c).forEach((b) => (b.onclick = () => { const k = b.dataset.card;
+    if (!k) setQs({ status: '', prioritarias: '', atrasadas: '', todas: '' });
+    else if (k === 'pri') alterna('prioritarias', '1');
+    else if (k === 'venc') alterna('atrasadas', '1');
+    else alterna('status', k); }));
   $$('[data-tipo]', c).forEach((b) => (b.onclick = () => setQs({ tipo: b.dataset.tipo, todas: '' })));
   $$('[data-tira]', c).forEach((b) => (b.onclick = () => setQs({ [b.dataset.tira]: '' })));
   const lp = $('[data-limpa]', c);
-  if (lp) lp.onclick = () => setQs({ status: '', uo: '', atrasadas: '', parada: '', semprazo: '', todas: '' });
+  if (lp) lp.onclick = () => setQs({ status: '', uo: '', pessoa: '', atrasadas: '', prioritarias: '', todas: '' });
   const td = $('[data-todas]', c);
   if (td) td.onclick = () => setQs({ todas: '1' });
+  const tp = $('[data-todaspes]', c);
+  if (tp) tp.onclick = () => setQs({ todaspessoas: '1' });
   const bu = $('[data-busca]', c);
   let tm;
   bu.oninput = () => { clearTimeout(tm); tm = setTimeout(() => setQs({ busca: bu.value.trim(), todas: '' }), 500); };

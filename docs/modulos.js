@@ -252,7 +252,7 @@ async function telaNucleo(c, id) {
     <div class="acoes">${podeGerir(u.id) ? '<button class="sec" data-ficha>Editar apresentação e atribuições</button>' : ''}<a class="botao sec" href="#/tarefas?unidade_id=${u.id}">Ver todas as ações</a></div></div>
   <div class="grade kpi">${kpi(equipe.filter((p) => p.situacao !== 'vaga').length, 'Profissionais')}${kpi(pautasU.length, `<a href="#/pautas?unidade_id=${u.id}">Pautas ativas</a>`)}
     ${kpi(acoes.length, `<a href="#/tarefas?unidade_id=${u.id}&tipo=acao">Ações/atividades em aberto</a>`)}${kpi(rotinas.length, `<a href="#/tarefas?unidade_id=${u.id}&tipo=rotina">Rotinas</a>`)}
-    ${kpi(prior.length, `<a href="#/prioritarias?unidade_id=${u.id}">Prioritárias</a>`)}${kpi(atras.length, `<a href="#/tarefas?unidade_id=${u.id}&atrasadas=1">Vencidas</a>`, atras.length)}</div>
+    ${kpi(prior.length, `<a href="#/tarefas?unidade_id=${u.id}&prioritarias=1">Prioritárias</a>`)}${kpi(atras.length, `<a href="#/tarefas?unidade_id=${u.id}&atrasadas=1">Vencidas</a>`, atras.length)}</div>
   <div class="grade duas">
     <div class="cartao"><h2>Apresentação e atribuições</h2>${u.descricao ? `<p>${esc(u.descricao)}</p>` : ''}
       ${listaHTML(u.atribuicoes, `Atribuições ainda não cadastradas.${podeGerir(u.id) ? ' Clique em "Editar apresentação e atribuições".' : ''}`)}</div>
