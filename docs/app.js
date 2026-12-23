@@ -177,6 +177,7 @@ function telaLogin(modo = 'entrar') {
     <div class="marca"><img src="img/fnsus-logo.png" alt="Força Nacional do SUS"></div><p>${primeiro ? 'Primeiro acesso: crie sua senha' : 'Sistema Gerencial — acesso restrito'}</p>
     ${primeiro ? '<div class="destaque" style="margin-top:0">Use o e-mail que a coordenação cadastrou para você.</div>' : ''}
     <div class="campo"><label>E-mail</label><input name="email" type="email" autocomplete="username" required></div>
+    ${primeiro ? '<div class="campo"><label>Código do convite</label><input name="codigo" required maxlength="6" autocomplete="off" style="text-transform:uppercase;letter-spacing:.2em;font-family:monospace"><small class="sub">6 caracteres, enviados por quem liberou o seu acesso</small></div>' : ''}
     <div class="campo"><label>${primeiro ? 'Crie uma senha' : 'Senha'}</label><input name="senha" type="password" autocomplete="${primeiro ? 'new-password' : 'current-password'}" required>
       ${primeiro ? '<small class="sub">Mínimo 8 caracteres, com letras e números</small>' : ''}</div>
     ${primeiro ? '<div class="campo"><label>Confirme a senha</label><input name="conf" type="password" autocomplete="new-password" required></div>' : ''}
@@ -199,7 +200,7 @@ function telaLogin(modo = 'entrar') {
         const s = f.senha.value;
         if (s !== f.conf.value) throw new Error('As senhas não conferem');
         if (s.length < 8 || !/\d/.test(s) || !/[a-zA-Z]/.test(s)) throw new Error('A senha deve ter ao menos 8 caracteres, com letras e números');
-        const r = await D.primeiroAcesso(f.email.value, s);
+        const r = await D.primeiroAcesso(f.email.value, s, f.codigo.value);
         if (!r.sessao) { janela('<h2>Conta criada</h2><p>Abra o e-mail de confirmação que enviamos e clique no link. Depois, entre com seu e-mail e senha.</p>'); telaLogin(); return; }
       } else {
         await D.entrar(f.email.value, f.senha.value);
@@ -389,9 +390,52 @@ function ligarFiltros(c) {
 }
 
 try { if (localStorage.getItem('fnsus-tema') === 'escuro') document.body.classList.add('escuro'); } catch (_) { /* sem armazenamento */ }
+// Segurança: encerra a sessão após 60 min sem uso (vale para todas as abas abertas)
+const INATIVO_MIN = 60;
+let marcouAtividade = 0;
+function registrarAtividade() {
+  const agora = Date.now();
+  if (agora - marcouAtividade < 15000) return;
+  marcouAtividade = agora;
+  try { localStorage.setItem('fnsus-ativo', String(agora)); } catch (_) {}
+}
+['click', 'keydown', 'mousemove', 'touchstart', 'scroll'].forEach((ev) => addEventListener(ev, registrarAtividade, { passive: true }));
+setInterval(async () => {
+  if (!S.me) return;
+  let ultima = marcouAtividade;
+  try { ultima = Math.max(ultima, Number(localStorage.getItem('fnsus-ativo')) || 0); } catch (_) {}
+  if (Date.now() - ultima < INATIVO_MIN * 60000) return;
+  S.me = null;
+  await D.sair();
+  telaLogin();
+  aviso(`Por segurança, a sessão foi encerrada após ${INATIVO_MIN} minutos sem uso. Entre novamente.`);
+}, 60000);
+
+// Segurança: o sistema não abre dentro de outro site (evita cliques enganosos)
+function abertoEmMoldura() {
+  try { return window.top !== window.self; } catch (_) { return true; }
+}
+function telaMoldura() {
+  document.body.textContent = '';
+  const p = document.createElement('p');
+  p.style.cssText = 'font:16px sans-serif;padding:32px';
+  const a = document.createElement('a');
+  a.href = location.href; a.target = '_top'; a.rel = 'noopener'; a.textContent = 'abra o sistema em uma janela própria';
+  p.append('Por segurança, ', a, '.');
+  document.body.append(p);
+}
+
 async function iniciar() {
+  if (abertoEmMoldura()) return telaMoldura();
   if (!D.configurado) return telaConfiguracao();
   try { S.me = await D.me(); } catch (e) { S.me = null; telaLogin(); if (e.status !== 401) aviso(e.message, true); return; }
+  let ultima = 0;
+  try { ultima = Number(localStorage.getItem('fnsus-ativo')) || 0; } catch (_) {}
+  if (ultima && Date.now() - ultima > INATIVO_MIN * 60000) {
+    S.me = null; await D.sair(); telaLogin();
+    return aviso(`Por segurança, a sessão foi encerrada após ${INATIVO_MIN} minutos sem uso. Entre novamente.`);
+  }
+  marcouAtividade = 0; registrarAtividade();
   if (S.me.trocar_senha) return telaTrocaSenha(true);
   S.unidades = await D.unidades();
   S.turnos = D.turnos;
@@ -643,44 +687,116 @@ const UO_SIGLAS = { 'assessoria de projetos parcerias convenios e acompanhamento
   'nucleo de governanca planejamento e prontidao': 'NGPP', 'planejamento e monitoramento': 'Planej. e Monitoramento' };
 const uoCurta = (uo) => (uo ? UO_SIGLAS[norm(uo)] || uo : '');
 const uoHTML = (uo) => (uo && UO_SIGLAS[norm(uo)] ? `<span title="${esc(uo)}">${esc(UO_SIGLAS[norm(uo)])}</span>` : esc(uo || '—'));
+const DIAS_PARADA = 30;
+const ENCERRADA = ['concluida', 'cancelada'];
+const diasDesde = (iso) => (iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 864e5) : null);
+const haDias = (n) => (n == null ? '—' : n <= 0 ? 'hoje' : n === 1 ? 'ontem' : `há ${n} dias`);
+// Gráfico de rosca: fatias clicáveis (data-st)
+function rosca(itens, total, centro, legenda) {
+  const R = 64, C = 2 * Math.PI * R;
+  let ac = 0;
+  const arcos = itens.filter((i) => i.valor).map((i) => {
+    const l = (i.valor / total) * C;
+    const s = `<circle r="${R}" cx="90" cy="90" stroke="${i.cor}" stroke-dasharray="${l.toFixed(2)} ${(C - l).toFixed(2)}" stroke-dashoffset="${(-ac).toFixed(2)}"
+      class="${i.apagado ? 'apagado' : ''}" data-st="${i.k}" data-tip="${esc(i.rotulo)}: ${i.valor} (${pct(i.valor, total)})"></circle>`;
+    ac += l;
+    return s;
+  }).join('');
+  return `<svg viewBox="0 0 180 180" class="rosca" role="img" aria-label="Distribuição por situação"><g transform="rotate(-90 90 90)">${arcos}</g>
+    <text x="90" y="88" class="rosca-n">${centro}</text><text x="90" y="110" class="rosca-s">${legenda}</text></svg>`;
+}
 async function telaTarefas(c) {
   const q = qs();
-  const f = filtros();
-  const lista = await D.tarefas(f);
-  const base = f.status || f.uo ? await D.tarefas({ ...f, status: '', uo: '' }) : lista;
-  const uos = [...new Set(base.map((t) => t.uo).filter(Boolean))].sort();
-  const sel = (nome, obj, rot) => `<div class="campo"><label>${rot}</label><select data-filtro="${nome}"><option value="">Todos</option>${
-    Object.entries(obj).map(([k, v]) => `<option value="${esc(k)}" ${q.get(nome) === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>`;
-  // Resumo UO × situação (como a aba "Resumo" da Matriz)
+  const base = await D.tarefas({ unidade_id: q.get('unidade_id'), tipo: q.get('tipo'), busca: q.get('busca'), minhas: q.get('minhas') });
+  const fSt = q.get('status'), fUo = q.get('uo'), fAt = q.get('atrasadas'), fPa = q.get('parada'), fSp = q.get('semprazo');
+  const uoDe = (t) => t.uo || '(sem UO)';
+  const parada = (t) => !ENCERRADA.includes(t.status) && (diasDesde(t.ultima_atualizacao || t.atualizado_em) ?? 0) > DIAS_PARADA;
+  const semPrazo = (t) => !ENCERRADA.includes(t.status) && t.tipo !== 'rotina' && !t.prazo && !t.prazo_texto;
+  const lista = base.filter((t) => (!fSt || t.status === fSt) && (!fUo || uoDe(t) === fUo) && (!fAt || t.atrasada) && (!fPa || parada(t)) && (!fSp || semPrazo(t)));
+  const total = base.length;
+  // situação (rosca)
   const STS = Object.keys(ROTULOS.status).filter((k) => base.some((t) => t.status === k));
-  const linhasUO = [...new Set(base.map((t) => t.uo || '(sem UO)'))].sort((a, b) => base.filter((t) => (t.uo || '(sem UO)') === b).length - base.filter((t) => (t.uo || '(sem UO)') === a).length);
-  const resumo = base.length > 5 && uos.length ? `<details class="cartao" ${f.uo || f.status ? '' : 'open'}><summary><h2>Resumo por UO e situação (${base.length})</h2></summary>
-    <div class="tabela-wrap" style="margin-top:10px"><table class="resumo-uo"><thead><tr><th>UO responsável</th>${STS.map((k) => `<th>${esc(ROTULOS.status[k])}</th>`).join('')}<th>Total</th></tr></thead>
-    <tbody>${linhasUO.map((uo) => { const l = base.filter((t) => (t.uo || '(sem UO)') === uo); return `<tr><td><b>${uoHTML(uo)}</b>${UO_SIGLAS[norm(uo)] ? `<div class="sub" style="margin:0;font-size:.75rem">${esc(uo)}</div>` : ''}</td>${STS.map((k) => { const n = l.filter((t) => t.status === k).length;
-      return `<td>${n ? `<a href="#" data-uo="${esc(uo === '(sem UO)' ? '' : uo)}" data-st="${k}">${n}</a>` : '<span class="sub">·</span>'}</td>`; }).join('')}<td><b>${l.length}</b></td></tr>`; }).join('')}
-    <tr class="total"><td>Total</td>${STS.map((k) => `<td>${base.filter((t) => t.status === k).length}</td>`).join('')}<td>${base.length}</td></tr></tbody></table></div>
-    ${G.composicao(STS.map((k) => ({ rotulo: ROTULOS.status[k], valor: base.filter((t) => t.status === k).length, cor: COR[k] })))}</details>` : '';
-  c.innerHTML = `<div class="topo"><div><h1>Ações e atividades</h1><p class="sub">Matriz de ações, atividades e rotinas dos núcleos — atualize a situação para acompanhamento da Direção.</p></div>
+  const nSt = Object.fromEntries(STS.map((k) => [k, base.filter((t) => t.status === k).length]));
+  const concl = nSt.concluida || 0;
+  const fatias = STS.map((k) => ({ k, rotulo: ROTULOS.status[k], valor: nSt[k], cor: COR[k], apagado: fSt && fSt !== k }));
+  // atenção
+  const ATENCAO = [
+    ['atrasadas', 'vencidas', 'prazo já passou', base.filter((t) => t.atrasada).length, '#dc3c3d'],
+    ['parada', 'sem atualização', `há mais de ${DIAS_PARADA} dias`, base.filter(parada).length, '#f47230'],
+    ['semprazo', 'sem prazo', 'ações em aberto sem data', base.filter(semPrazo).length, '#8a96a8'],
+  ];
+  // por UO (barras empilhadas)
+  const uos = [...new Set(base.map(uoDe))].map((uo) => ({ uo, l: base.filter((t) => uoDe(t) === uo) })).sort((a, b) => b.l.length - a.l.length);
+  const maxUo = Math.max(1, ...uos.map((x) => x.l.length));
+  const barrasUO = uos.map(({ uo, l }) => {
+    const sel = fUo === uo, apag = fUo && !sel;
+    const segs = STS.map((k) => { const n = l.filter((t) => t.status === k).length;
+      return n ? `<span class="seg ${fSt && fSt !== k ? 'apagado' : ''}" style="width:${(n / l.length) * 100}%;background:${COR[k]}" data-uo="${esc(uo)}" data-st="${k}"
+        data-tip="${esc(uoCurta(uo) || uo)} · ${esc(ROTULOS.status[k])}: ${n}"></span>` : ''; }).join('');
+    const vencidas = l.filter((t) => t.atrasada).length;
+    return `<div class="uo-linha ${sel ? 'sel' : ''} ${apag ? 'apagado' : ''}">
+      <button class="uo-nome" data-uo="${esc(uo)}" title="${esc(uo)}">${esc(uoCurta(uo) || uo)}</button>
+      <div class="uo-trilho"><div class="uo-barra" style="width:${(l.length / maxUo) * 100}%">${segs}</div></div>
+      <span class="uo-total"><b>${l.length}</b>${vencidas ? ` <span class="uo-venc" title="vencidas">${vencidas} venc.</span>` : ''}</span></div>`;
+  }).join('');
+  // filtros ativos (chips)
+  const chips = [
+    fSt && ['status', `Situação: ${ROTULOS.status[fSt] || fSt}`],
+    fUo && ['uo', `UO: ${uoCurta(fUo) || fUo}`],
+    ...ATENCAO.filter(([k]) => q.get(k)).map(([k, t]) => [k, t[0].toUpperCase() + t.slice(1)]),
+  ].filter(Boolean);
+  const tipos = Object.keys(ROTULOS.tipoTarefa).filter((k) => base.some((t) => t.tipo === k) || q.get('tipo') === k);
+  const LIM = 25, todas = q.get('todas');
+  const linhas = todas ? lista : lista.slice(0, LIM);
+  c.innerHTML = `<div class="topo"><div><h1>Ações e atividades</h1><p class="sub">${total} registros · ${pct(concl, total)} concluídos${ehGlobal() && q.get('unidade_id') ? ' · ' + esc((S.unidades.find((u) => String(u.id) === q.get('unidade_id')) || {}).sigla || '') : ''}</p></div>
     <div class="acoes"><button data-nova>+ Nova ação / atividade</button><button class="sec" data-csv>Exportar CSV</button></div></div>
-  ${resumo}
-  <div class="filtros">${filtroUnidadeHTML(q.get('unidade_id'))}${uos.length ? sel('uo', Object.fromEntries(uos.map((u) => [u, u])), 'UO responsável') : ''}${sel('status', ROTULOS.status, 'Situação')}${sel('tipo', ROTULOS.tipoTarefa, 'Tipo')}${sel('prioridade', ROTULOS.prioridade, 'Prioridade')}
-    <div class="campo"><label>Buscar</label><input data-filtro="busca" value="${esc(q.get('busca') || '')}" placeholder="Demanda, responsável, observação"></div>
-    <div class="check"><label><input type="checkbox" data-filtro="minhas" ${q.get('minhas') ? 'checked' : ''}> Sob minha responsabilidade</label>
-    <label><input type="checkbox" data-filtro="atrasadas" ${q.get('atrasadas') ? 'checked' : ''}> Somente vencidas</label>
-    <label><input type="checkbox" data-filtro="prioritarias" ${q.get('prioritarias') ? 'checked' : ''}> Somente prioritárias</label></div></div>
-  <p class="sub">${lista.length} registro(s)</p>
-  <div class="tabela-wrap"><table><thead><tr><th>Demanda</th>${ehGlobal() ? '<th>Núcleo</th>' : ''}<th>UO</th><th>Responsável</th><th>Situação</th><th>Prazo</th><th>Observações</th><th>Atualização</th></tr></thead>
-  <tbody>${lista.map((t) => `<tr class="clicavel" data-id="${t.id}"><td><b>${esc(t.titulo)}</b><div class="sub" style="margin:0">${ROTULOS.tipoTarefa[t.tipo] || esc(t.tipo)}${t.periodicidade ? ' · ' + esc(t.periodicidade) : ''}
-      ${t.prioritaria ? etq('critica', 'Prioritária') : ['alta', 'critica'].includes(t.prioridade) ? etq(t.prioridade, ROTULOS.prioridade[t.prioridade]) : ''}</div></td>
-    ${ehGlobal() ? `<td>${esc(t.unidade_sigla || t.unidade_nome)}</td>` : ''}<td>${uoHTML(t.uo)}${t.uo_apoio ? `<div class="sub" style="margin:0">apoio: ${uoHTML(t.uo_apoio)}</div>` : ''}</td>
-    <td>${esc(t.responsavel_nome || '—')}${t.corresponsaveis ? `<div class="sub" style="margin:0">${esc(t.corresponsaveis)}</div>` : ''}</td>
-    <td>${etq(t.status, ROTULOS.status[t.status] || t.status)}${t.progresso ? `<div style="margin-top:4px">${barra(t.progresso)}</div>` : ''}</td>
-    <td>${t.prazo ? dataBR(t.prazo) : esc(t.prazo_texto || '—')} ${t.atrasada ? etq('atraso', 'Vencida') : ''}</td>
-    <td class="obs">${esc((t.observacoes || t.pontos_criticos || '').slice(0, 140))}${(t.observacoes || '').length > 140 ? '…' : ''}</td>
-    <td>${dataHoraBR(t.ultima_atualizacao || t.atualizado_em)}</td></tr>`).join('')
-    || `<tr><td colspan="8" class="vazio">Nenhuma ação encontrada.</td></tr>`}</tbody></table></div>`;
+    <div class="cartao aa-barra-filtros">
+      ${ehGlobal() ? `<select data-filtro="unidade_id" aria-label="Unidade"><option value="">Todas as unidades</option>${optUnidades().map((o) => `<option value="${o.value}" ${String(q.get('unidade_id')) === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}
+      ${tipos.length > 1 ? `<div class="segmentos">${[['', 'Todos'], ...tipos.map((k) => [k, ROTULOS.tipoTarefa[k]])].map(([k, n]) => `<button data-tipo="${k}" class="${(q.get('tipo') || '') === k ? 'sel' : ''}">${esc(n)}</button>`).join('')}</div>` : ''}
+      <input type="search" data-busca value="${esc(q.get('busca') || '')}" placeholder="Buscar demanda, responsável…" aria-label="Buscar">
+      <label class="interruptor"><input type="checkbox" data-filtro="minhas" ${q.get('minhas') ? 'checked' : ''}><span class="trilho"></span>Só as minhas</label>
+    </div>
+  <div class="aa-painel">
+    <div class="cartao aa-sit"><h2>Situação</h2>
+      <div class="aa-sit-corpo">${rosca(fatias, total || 1, pct(concl, total), 'concluídas')}
+        <ul class="aa-leg">${fatias.map((f) => `<li><button data-st="${f.k}" class="${fSt === f.k ? 'sel' : ''} ${f.apagado ? 'apagado' : ''}"><i style="background:${f.cor}"></i>${esc(f.rotulo)}<b>${f.valor}</b></button></li>`).join('')}</ul></div></div>
+    <div class="aa-atencao">${ATENCAO.map(([k, t, s, n, cor]) => `<button class="cartao aa-at ${q.get(k) ? 'sel' : ''}" data-at="${k}" style="--c:${cor}" ${n ? '' : 'disabled'}>
+      <b>${n}</b><span>${t}</span><small>${s}</small></button>`).join('')}</div>
+    <div class="cartao aa-uo"><h2>Por UO responsável</h2><p class="sub">Clique em uma barra ou em uma cor para filtrar a lista.</p>${barrasUO || '<p class="vazio">Sem registros.</p>'}</div>
+  </div>
+  <div class="cartao aa-lista">
+    <div class="aa-cab"><h2>${lista.length} ${lista.length === 1 ? 'registro' : 'registros'}</h2>
+      ${chips.map(([k, t]) => `<button class="chip-filtro" data-tira="${k}">${esc(t)} <span aria-hidden="true">✕</span></button>`).join('')}
+      ${chips.length > 1 ? '<button class="sec peq" data-limpa>Limpar filtros</button>' : ''}</div>
+    <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>Demanda</th><th>Responsável</th><th>Situação</th><th>Prazo</th><th>Atualizado</th></tr></thead>
+    <tbody>${linhas.map((t) => { const d = diasDesde(t.ultima_atualizacao || t.atualizado_em);
+      return `<tr class="clicavel" data-id="${t.id}"><td><b>${esc(t.titulo)}</b><div class="sub" style="margin:0">${[ROTULOS.tipoTarefa[t.tipo], uoCurta(t.uo), ehGlobal() && !q.get('unidade_id') ? t.unidade_sigla : ''].filter(Boolean).map(esc).join(' · ')}
+        ${t.prioritaria ? etq('critica', 'Prioritária') : ''}</div></td>
+      <td>${esc(t.responsavel_nome || '—')}</td>
+      <td>${etq(t.status, ROTULOS.status[t.status] || t.status)}${t.progresso ? `<div style="margin-top:4px">${barra(t.progresso)}</div>` : ''}</td>
+      <td>${t.prazo ? dataBR(t.prazo) : esc(t.prazo_texto || '—')}${t.atrasada ? ' ' + etq('atraso', 'Vencida') : ''}</td>
+      <td class="${parada(t) ? 'aa-parada' : ''}">${haDias(d)}</td></tr>`; }).join('')
+      || '<tr><td colspan="5" class="vazio">Nenhum registro com esses filtros.</td></tr>'}</tbody></table></div>
+    ${!todas && lista.length > LIM ? `<p style="text-align:center;margin:14px 0 0"><button class="sec" data-todas>Mostrar todos os ${lista.length}</button></p>` : ''}
+  </div>`;
   ligarFiltros(c);
-  $$('[data-uo]', c).forEach((a) => (a.onclick = (e) => { e.preventDefault(); setQs({ uo: a.dataset.uo, status: a.dataset.st }); }));
+  G.ligarDicas(c);
+  const alterna = (k, v) => setQs({ [k]: q.get(k) === v ? '' : v, todas: '' });
+  $$('[data-st]', c).forEach((el) => (el.onclick = (e) => { e.preventDefault();
+    if (el.dataset.uo !== undefined) setQs({ uo: el.dataset.uo, status: fSt === el.dataset.st && fUo === el.dataset.uo ? '' : el.dataset.st, todas: '' });
+    else alterna('status', el.dataset.st); }));
+  $$('button.uo-nome', c).forEach((b) => (b.onclick = () => alterna('uo', b.dataset.uo)));
+  $$('[data-at]', c).forEach((b) => (b.onclick = () => alterna(b.dataset.at, '1')));
+  $$('[data-tipo]', c).forEach((b) => (b.onclick = () => setQs({ tipo: b.dataset.tipo, todas: '' })));
+  $$('[data-tira]', c).forEach((b) => (b.onclick = () => setQs({ [b.dataset.tira]: '' })));
+  const lp = $('[data-limpa]', c);
+  if (lp) lp.onclick = () => setQs({ status: '', uo: '', atrasadas: '', parada: '', semprazo: '', todas: '' });
+  const td = $('[data-todas]', c);
+  if (td) td.onclick = () => setQs({ todas: '1' });
+  const bu = $('[data-busca]', c);
+  let tm;
+  bu.oninput = () => { clearTimeout(tm); tm = setTimeout(() => setQs({ busca: bu.value.trim(), todas: '' }), 500); };
+  if (q.get('busca')) { bu.focus(); bu.setSelectionRange(bu.value.length, bu.value.length); }
   $('[data-nova]', c).onclick = tentar(novaTarefa);
   $('[data-csv]', c).onclick = () => baixarCSV('acoes-atividades', lista, [['id', 'Nº'], ['unidade_sigla', 'Núcleo'], ['uo', 'UO responsável'], ['uo_apoio', 'UO/Núcleo apoio'],
     ['titulo', 'Demandas'], [(t) => ROTULOS.tipoTarefa[t.tipo], 'Tipo'], ['responsavel_nome', 'Responsável'], ['corresponsaveis', 'Corresponsável'],
@@ -992,10 +1108,10 @@ async function camposUsuario(novo) {
 }
 const enderecoSite = () => location.origin + location.pathname;
 function mostrarConvite(c) {
-  janela(`<h2>Acesso liberado</h2><p>Envie à pessoa as instruções abaixo:</p>
+  janela(`<h2>Acesso liberado</h2><p>Envie à pessoa as instruções abaixo (de preferência por um canal diferente do e-mail, como mensagem no celular):</p>
     <div class="destaque">1. Acesse <b>${esc(enderecoSite())}</b><br>2. Clique em <b>"Primeiro acesso? Crie sua senha"</b><br>
-    3. Use o e-mail <b>${esc(c.email)}</b> e crie a sua senha.</div>
-    <p class="sub">Somente este e-mail consegue criar a conta. O convite aparece como pendente até a pessoa entrar.</p>`);
+    3. Use o e-mail <b>${esc(c.email)}</b><br>4. Código do convite: <b style="font-family:monospace;font-size:1.15rem;letter-spacing:.15em">${esc(c.codigo || '—')}</b></div>
+    <p class="sub">Sem o código ninguém consegue criar a conta, mesmo sabendo o e-mail. O código vale até ${dataHoraBR(c.validade)}; depois disso use "Novo código".</p>`);
 }
 function mostrarSenha(u, senha) {
   janela(`<h2>Senha provisória gerada</h2><p>Repasse ao usuário por canal seguro. Ele deverá trocá-la ao entrar.</p>
@@ -1012,16 +1128,23 @@ async function telaUsuarios(c) {
   c.innerHTML = `<div class="topo"><div><h1>Usuários e acessos</h1><p class="sub">Níveis: <b>Administrador</b> (tudo, inclusive unidades) · <b>Diretor(a)</b> (visão e gestão de todas as unidades) · <b>Coordenador(a)</b> (gestão da própria unidade) · <b>Profissional</b> (suas tarefas, escalas e férias).</p></div>
     <div class="acoes"><button data-novo>+ Liberar acesso</button></div></div>
   ${convites.length ? `<div class="cartao"><h2>Convites pendentes (a pessoa ainda não criou a senha)</h2><div class="tabela-wrap"><table>
-    <thead><tr><th>E-mail</th><th>Nome</th><th>Nível</th><th>Unidade</th><th>Desde</th><th></th></tr></thead>
+    <thead><tr><th>E-mail</th><th>Nome</th><th>Nível</th><th>Unidade</th><th>Código vale até</th><th></th></tr></thead>
     <tbody>${convites.map((v) => `<tr><td>${esc(v.email)}</td><td>${esc(v.nome)}</td><td>${esc(ROTULOS.perfil[v.perfil])}</td>
-      <td>${esc((S.unidades.find((x) => x.id === v.unidade_id) || {}).nome || '—')}</td><td>${dataHoraBR(v.criado_em)}</td>
-      <td><div class="acoes"><button class="sec peq" data-instr="${esc(v.email)}">Instruções</button><button class="sec peq" data-cancelar-conv="${esc(v.email)}">Cancelar</button></div></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      <td>${esc((S.unidades.find((x) => x.id === v.unidade_id) || {}).nome || '—')}</td><td>${new Date(v.validade) < new Date() ? etq('desligado', 'Vencido') : dataHoraBR(v.validade)}</td>
+      <td><div class="acoes"><button class="sec peq" data-instr="${esc(v.email)}">Instruções</button><button class="sec peq" data-renovar="${esc(v.email)}">Novo código</button><button class="sec peq" data-cancelar-conv="${esc(v.email)}">Cancelar</button></div></td></tr>`).join('')}</tbody></table></div></div>` : ''}
   <div class="tabela-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Nível</th><th>Unidade</th><th>Último acesso</th><th>Situação</th><th></th></tr></thead>
   <tbody>${lista.map((u) => `<tr><td>${esc(u.nome)}</td><td>${esc(u.email)}</td><td>${esc(ROTULOS.perfil[u.perfil])}</td><td>${esc(u.unidade_nome || '—')}</td>
     <td>${dataHoraBR(u.ultimo_acesso)}</td><td>${u.ativo ? etq('ativo', 'Ativo') : etq('desligado', 'Bloqueado')}${u.trocar_senha ? ' ' + etq('afastado', 'Senha provisória') : ''}</td>
     <td>${perfisPermitidos().includes(u.perfil) && u.id !== S.me.id && (S.me.perfil !== 'coordenador' || u.unidade_id === S.me.unidade_id) ? `<div class="acoes"><button class="sec peq" data-editar="${u.id}">Editar</button><button class="sec peq" data-senha="${u.id}">Senha provisória</button></div>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
   $('[data-novo]', c).onclick = tentar(() => criarUsuario());
-  $$('[data-instr]', c).forEach((b) => (b.onclick = () => mostrarConvite({ email: b.dataset.instr })));
+  $$('[data-instr]', c).forEach((b) => (b.onclick = () => mostrarConvite(convites.find((v) => v.email === b.dataset.instr))));
+  $$('[data-renovar]', c).forEach((b) => (b.onclick = tentar(async () => {
+    if (!confirm(`Gerar novo código para ${b.dataset.renovar}? O código anterior deixará de funcionar.`)) return;
+    await D.renovarConvite(b.dataset.renovar);
+    const nov = (await D.convites()).find((v) => v.email === b.dataset.renovar);
+    mostrarConvite(nov);
+    navegar();
+  })));
   $$('[data-cancelar-conv]', c).forEach((b) => (b.onclick = tentar(async () => {
     if (!confirm(`Cancelar o convite de ${b.dataset.cancelarConv}?`)) return;
     await D.cancelarConvite(b.dataset.cancelarConv);

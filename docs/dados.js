@@ -24,7 +24,7 @@ function traduzir(e) {
   const m = (e && (e.message || e.msg || e.error_description)) || String(e);
   if (/JWT expired|invalid JWT|not authenticated|Auth session missing/i.test(m)) return new ErroApi('Sessão expirada. Entre novamente.', 401);
   if (/Invalid login credentials/i.test(m)) return new ErroApi('E-mail ou senha inválidos');
-  if (/Database error saving new user|sem convite/i.test(m)) return new ErroApi('Este e-mail não tem convite. Peça o cadastro à coordenação da sua unidade.');
+  if (/Database error saving new user|sem convite|Código do convite|Convite vencido/i.test(m)) return new ErroApi('Não foi possível criar a conta. Confira o e-mail e o código do convite (o código vale 15 dias). Se precisar, peça um novo código à coordenação da sua unidade.');
   if (/User already registered/i.test(m)) return new ErroApi('Este e-mail já tem conta. Use "Entrar" ou peça uma senha provisória à coordenação.');
   if (/Email not confirmed/i.test(m)) return new ErroApi('Confirme seu e-mail pelo link enviado antes de entrar.');
   if (/row-level security|permission denied/i.test(m)) return new ErroApi('Acesso negado para seu nível de acesso');
@@ -77,8 +77,9 @@ const D = {
   // ----- autenticação -----
   async entrar(email, senha) { ok(await sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: senha })); },
   async sair() { await sb.auth.signOut(); EU = null; },
-  async primeiroAcesso(email, senha) {
-    const r = ok(await sb.auth.signUp({ email: email.trim().toLowerCase(), password: senha }));
+  async primeiroAcesso(email, senha, codigo) {
+    const r = ok(await sb.auth.signUp({ email: email.trim().toLowerCase(), password: senha,
+      options: { data: { codigo: String(codigo || '').trim().toUpperCase() } } }));
     return { sessao: !!r.session };
   },
   async me() {
@@ -114,9 +115,9 @@ const D = {
     if (!c.unidade_id && !['admin', 'diretor'].includes(c.perfil)) throw new ErroApi('Informe a unidade');
     const ja = ok(await sb.from('v_usuarios').select('id').eq('email', c.email));
     if (ja.length) throw new ErroApi('Já existe uma conta com este e-mail');
-    ok(await sb.from('convites').insert(c));
-    return c;
+    return ok(await sb.from('convites').insert(c).select().single());
   },
+  renovarConvite: async (email) => ok(await sb.rpc('renovar_convite', { p_email: email })),
   cancelarConvite: async (email) => ok(await sb.from('convites').delete().eq('email', email)),
   editarUsuario: async (id, d) => ok(await sb.rpc('atualizar_usuario', {
     alvo: id, p_nome: d.nome, p_perfil: d.perfil, p_unidade: d.unidade_id ? Number(d.unidade_id) : null,
