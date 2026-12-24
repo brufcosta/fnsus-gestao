@@ -261,7 +261,7 @@ const ADMIN_ABAS = () => [
 const SECOES = () => [
   ['#/painel', [['#/painel', 'Visão geral'], ...(ehGestor() ? [['#/relatorio', 'Gerar relatório']] : [])]],
   ['#/eventos', [['#/eventos', 'Eventos'], ...(podeMissoes() ? [['#/eventos/criterios', 'Fontes e critérios']] : [])]],
-  ['#/agenda', [['#/agenda', 'Lista'], ['#/agenda/calendario', 'Calendário do mês']]],
+  ['#/agenda', [['#/agenda', 'Agenda FN-SUS']]],
   ['#/pautas', [['#/pautas', 'Pautas da Diretoria']]],
   ['#/tarefas', [['#/tarefas', 'Ações e atividades']]],
   ['#/instrumentos', [['#/instrumentos', 'Contratos, compras e TED']]],
@@ -325,7 +325,8 @@ const ROTAS = [
   [/^#\/alertas$/, () => { location.hash = '#/bases'; }],
   [/^#\/pessoas$/, telaGestaoPessoas],
   [/^#\/sobreaviso$/, telaSobreaviso],
-  [/^#\/agenda$/, telaAgenda],
+  [/^#\/agenda$/, telaAgendaMes],
+  [/^#\/agenda\/lista$/, () => { location.replace('#/agenda'); }],
   [/^#\/pautas$/, telaPautas],
   [/^#\/pautas\/(\d+)$/, telaPauta],
   [/^#\/reuniao$/, telaReuniao],
@@ -339,7 +340,7 @@ const ROTAS = [
   [/^#\/prioritarias$/, () => { const p = qs(); p.set('prioritarias', '1'); location.replace('#/tarefas?' + p); }],
   [/^#\/instrumentos$/, telaInstrumentos],
   [/^#\/calendario$/, telaCalendario],
-  [/^#\/agenda\/calendario$/, telaAgendaCalendario],
+  [/^#\/agenda\/calendario$/, () => { location.replace('#/agenda?' + qs()); }],
   [/^#\/relatorio$/, telaRelatorio],
   [/^#\/monitoramento$/, () => { location.hash = '#/eventos'; }],
 ];
@@ -612,7 +613,7 @@ async function telaPainel(c) {
     <div class="cartao"><h2>Férias e afastamentos · próximos 30 dias</h2><p class="sub">${g.ferias.length ? `${g.ferias.length} período(s)${g.ferias.length > 8 ? ' (os 8 primeiros)' : ''}` : ''}</p>
       ${G.linhaTempo(fer, hoje, fim30, { vazio: 'Ninguém de férias nos próximos 30 dias.' })}
       ${fer.length ? `<div class="g-legenda"><span><i style="background:${COR.serie}"></i>Aprovadas</span><span><i class="pend"></i>Aguardando análise</span></div>` : ''}
-      ${g.agenda.length ? `<h3 style="margin-top:18px">Próximas ações da agenda</h3><ul class="agenda-mini">${g.agenda.slice(0, 4).map((a) => `<li><a href="#/agenda?busca=${encodeURIComponent(a.codigo || '')}">
+      ${g.agenda.length ? `<h3 style="margin-top:18px">Próximas ações da agenda</h3><ul class="agenda-mini">${g.agenda.slice(0, 4).map((a) => `<li><a href="#/agenda?mes=${a.data_inicio.slice(0, 7)}">
         <span class="dia"><b>${a.data_inicio.slice(8, 10)}</b>${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(a.data_inicio.slice(5, 7)) - 1]}</span>
         <span><b>${esc(a.titulo)}</b><small>${esc(ROTULOS.agendaTipo[a.tipo] || a.tipo || '')}${a.local ? ' · ' + esc(a.local) : ''}</small></span></a></li>`).join('')}</ul>` : ''}</div>
   </div>`;
@@ -1395,6 +1396,126 @@ function camposAgenda() {
     { nome: 'observacoes', rotulo: 'Observações', tipo: 'textarea', largo: true },
   ];
 }
+// ---------- Agenda: calendário do mês ----------
+const TIPO_AG = { missao: '#dc3c3d', evento: '#2f80e2', curso: '#00a383' };
+const corTipoAg = (t) => TIPO_AG[t] || '#8a5cd6';
+function detalheAgenda(a) {
+  const it = (r, v) => `<div><dt>${r}</dt><dd>${esc(v || '—')}</dd></div>`;
+  const caixa = janela(`<h2>${esc(a.codigo)} · ${esc(a.titulo)}</h2><dl class="dados">
+    ${it('Status', ROTULOS.agendaStatus[a.status])}${it('Tipo', ROTULOS.agendaTipo[a.tipo])}${it('Período / data', periodoTexto(a))}${it('Local / UF', a.local)}
+    ${it('Unidade responsável', a.unidade_resp)}${it('Unidade no sistema', a.unidade_nome)}${it('Responsável técnico', a.responsavel)}${it('Técnicos envolvidos', a.tecnicos)}
+    ${it('Passagens e diárias', a.passagens)}${it('Veículos', a.veiculos)}${it('Uniformes', a.uniformes)}${it('Relatórios', a.relatorios)}
+    ${it('Observações', a.observacoes)}${it('Última atualização', dataHoraBR(a.atualizado_em))}</dl>
+    ${podeEditarAgenda(a) ? `<p class="acoes"><button class="sec" data-ed>Editar</button>${podeGerir(a.unidade_id) ? '<button class="perigo" data-ex>Excluir</button>' : ''}</p>` : ''}`);
+  const ed = $('[data-ed]', caixa);
+  if (ed) ed.onclick = tentar(async () => {
+    const r = await formulario('Editar ação ' + a.codigo, camposAgenda(), a, { enviar: (d) => D.editarAgenda(a.id, d).then(() => true) });
+    if (r) { aviso('Alterações salvas'); navegar(); }
+  });
+  const ex = $('[data-ex]', caixa);
+  if (ex) ex.onclick = tentar(async () => {
+    if (!confirm('Excluir esta ação da agenda?')) return;
+    await D.excluirAgenda(a.id); $('#modal').classList.add('oculto'); aviso('Ação excluída'); navegar();
+  });
+}
+// Link do calendário da Diretoria (Outlook): só endereços https da Microsoft
+const linkOutlookOk = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)(outlook\.office\.com|outlook\.office365\.com|outlook\.live\.com|office\.com|sharepoint\.com)$/i.test(x.hostname); } catch (_) { return false; } };
+async function telaAgendaMes(c) {
+  const q = qs();
+  const hoje = hojeISO();
+  const mes = /^\d{4}-\d{2}$/.test(q.get('mes') || '') ? q.get('mes') : hoje.slice(0, 7);
+  const fTipo = q.get('tipo') || '', un = ehGlobal() ? q.get('unidade_id') : '';
+  const [ano, m] = mes.split('-').map(Number);
+  const ini = mes + '-01', fim = addDias(`${m === 12 ? ano + 1 : ano}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01`, -1);
+  // a grade começa na segunda-feira da 1ª semana e termina no domingo da última
+  const dow = (iso) => (new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7;
+  const g0 = addDias(ini, -dow(ini)), g1 = addDias(fim, 6 - dow(fim));
+  const anos = [...new Set([g0.slice(0, 4), g1.slice(0, 4), String(ano - 1)])];
+  const [listas, params] = await Promise.all([Promise.all(anos.map((a) => D.agenda({ ano: a, historico: 1, unidade_id: un }))), D.parametros().catch(() => ({}))]);
+  const vistos = new Set();
+  const todas = listas.flat().filter((a) => a.data_inicio && a.status !== 'cancelado' && !vistos.has(a.id) && vistos.add(a.id));
+  const fimDe = (a) => (a.data_fim && a.data_fim >= a.data_inicio ? a.data_fim : a.data_inicio);
+  const doMesT = todas.filter((a) => a.data_inicio <= fim && fimDe(a) >= ini);
+  const doMes = doMesT.filter((a) => !fTipo || a.tipo === fTipo);
+  const naGrade = todas.filter((a) => (!fTipo || a.tipo === fTipo) && a.data_inicio <= g1 && fimDe(a) >= g0);
+  const navM = (d) => { const x = new Date(Date.UTC(ano, m - 1 + d, 1)); return x.toISOString().slice(0, 7); };
+  const nomeMes = `${MESES[m - 1]} de ${ano}`;
+  // semanas com as barras em faixas (uma ação de vários dias vira uma barra contínua)
+  const MAXF = 3, semanas = [];
+  for (let s = g0; s <= g1; s = addDias(s, 7)) {
+    const e = addDias(s, 6);
+    const segs = naGrade.filter((a) => a.data_inicio <= e && fimDe(a) >= s)
+      .map((a) => { const a0 = a.data_inicio < s ? s : a.data_inicio, a1 = fimDe(a) > e ? e : fimDe(a);
+        return { a, c0: dow(a0), c1: dow(a1), corta0: a.data_inicio < s, corta1: fimDe(a) > e }; })
+      .sort((x, y) => x.c0 - y.c0 || (y.c1 - y.c0) - (x.c1 - x.c0));
+    const faixas = [];
+    segs.forEach((g) => { let f = faixas.findIndex((ocup) => ocup.every((o) => g.c1 < o.c0 || g.c0 > o.c1)); if (f < 0) { f = faixas.length; faixas.push([]); } faixas[f].push(g); g.f = f; });
+    semanas.push({ s, segs });
+  }
+  const dica = (a) => `${a.titulo} · ${ROTULOS.agendaTipo[a.tipo] || ''} · ${periodoTexto(a)}${a.local ? ' · ' + a.local : ''} · ${ROTULOS.agendaStatus[a.status] || ''}`;
+  const grade = semanas.map(({ s, segs }) => {
+    const dias = [0, 1, 2, 3, 4, 5, 6].map((i) => { const iso = addDias(s, i), fora = iso.slice(0, 7) !== mes;
+      const escondidas = segs.filter((g) => g.f >= MAXF && g.c0 <= i && g.c1 >= i).length;
+      return `<div class="ag-dia ${fora ? 'fora' : ''} ${i > 4 ? 'fds' : ''} ${iso === hoje ? 'hoje' : ''}" style="grid-column:${i + 1}">
+        <span class="ag-num">${Number(iso.slice(8))}</span>${escondidas ? `<button class="ag-mais" data-dia="${iso}">+${escondidas} mais</button>` : ''}</div>`; }).join('');
+    const barras = segs.filter((g) => g.f < MAXF).map((g) => `<button class="ag-barra st-${g.a.status} ${g.corta0 ? 'corta0' : ''} ${g.corta1 ? 'corta1' : ''}" data-id="${g.a.id}"
+      style="grid-column:${g.c0 + 1} / ${g.c1 + 2};grid-row:${g.f + 2};--c:${corTipoAg(g.a.tipo)}" data-tip="${esc(dica(g.a))}">${esc(g.a.titulo)}</button>`).join('');
+    return `<div class="ag-semana">${dias}${barras}</div>`;
+  }).join('');
+  const CARDS = [['', mes === hoje.slice(0, 7) ? 'ações no mês vigente' : `ações em ${MESES[m - 1].toLowerCase()}`, '#1a56b8', doMesT.length], ...Object.entries(ROTULOS.agendaTipo).map(([k, v]) =>
+    [k, (doMesT.filter((a) => a.tipo === k).length === 1 ? v : { missao: 'Missões', evento: 'Eventos', curso: 'Cursos' }[k] || v).toLowerCase(), corTipoAg(k), doMesT.filter((a) => a.tipo === k).length])];
+  const urlDir = linkOutlookOk(params.agenda_diretoria_url || '') ? params.agenda_diretoria_url : '';
+  c.innerHTML = `<div class="topo"><div><h1>Agenda FN-SUS</h1><p class="sub">Missões, eventos e cursos da Força Nacional do SUS</p></div>
+    <div class="acoes">${urlDir ? `<a class="botao sec" href="${esc(urlDir)}" target="_blank" rel="noopener noreferrer">Calendário da Diretoria ↗</a>` : ''}<button data-nova>+ Nova ação</button><button class="sec" data-csv>Exportar CSV</button></div></div>
+  <div class="cartao aa-barra-filtros ag-filtros">
+    ${ehGlobal() ? `<select data-filtro="unidade_id" aria-label="Unidade"><option value="">Todas as unidades</option>${optUnidades().map((o) => `<option value="${o.value}" ${un === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}
+    <div class="ag-nav"><button class="sec" data-ir="${navM(-1)}" aria-label="Mês anterior">‹</button><b>${nomeMes}</b><button class="sec" data-ir="${navM(1)}" aria-label="Próximo mês">›</button>
+      ${mes !== hoje.slice(0, 7) ? `<button class="sec peq" data-ir="${hoje.slice(0, 7)}">Hoje</button>` : ''}</div>
+    ${ehGlobal() ? `<button class="sec peq ag-link" data-outlook>${urlDir ? 'Alterar link da Diretoria' : 'Ligar calendário da Diretoria'}</button>` : ''}
+  </div>
+  <div class="pd-cards">${CARDS.map(([k, t, cor, n]) => `<button class="cartao aa-at ${fTipo === k ? 'sel' : ''}" data-tipo="${k}" style="--c:${cor}"><b>${n}</b><span>${t}</span></button>`).join('')}</div>
+  <div class="cartao ag-cal">
+    <div class="ag-cab">${['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map((d) => `<span>${d}</span>`).join('')}</div>
+    ${grade}
+    <p class="sub ag-legenda">Cada barra vai do primeiro ao último dia da ação. Contorno tracejado: data a definir. Clique numa barra para ver os detalhes.</p>
+  </div>
+  <div class="cartao aa-lista"><div class="aa-cab"><h2>${doMes.length} ${doMes.length === 1 ? 'ação' : 'ações'} em ${MESES[m - 1].toLowerCase()}</h2></div>
+    <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>Período</th><th>Ação</th><th>Local</th><th>Situação</th></tr></thead><tbody>
+    ${doMes.map((a) => `<tr class="clicavel" data-id="${a.id}"><td>${esc(periodoTexto(a))}</td><td><span class="ag-ponto" style="--c:${corTipoAg(a.tipo)}"></span><b>${esc(a.titulo)}</b>
+      <div class="sub" style="margin:0">${[ROTULOS.agendaTipo[a.tipo], a.codigo, a.unidade_resp || a.unidade_sigla].filter(Boolean).map(esc).join(' · ')}</div></td>
+      <td>${esc(a.local || '—')}</td><td>${etq('ag-' + a.status, ROTULOS.agendaStatus[a.status] || a.status)}</td></tr>`).join('')
+      || '<tr><td colspan="4" class="vazio">Nenhuma ação neste mês.</td></tr>'}</tbody></table></div></div>`;
+  ligarFiltros(c);
+  G.ligarDicas(c);
+  $$('[data-ir]', c).forEach((b) => (b.onclick = () => setQs({ mes: b.dataset.ir })));
+  $$('[data-tipo]', c).forEach((b) => (b.onclick = () => setQs({ tipo: fTipo === b.dataset.tipo ? '' : b.dataset.tipo })));
+  const porId = (id) => todas.find((a) => String(a.id) === String(id));
+  $$('[data-id]', c).forEach((el) => (el.onclick = tentar(async () => detalheAgenda(porId(el.dataset.id)))));
+  $$('[data-dia]', c).forEach((b) => (b.onclick = () => {
+    const iso = b.dataset.dia, l = naGrade.filter((a) => a.data_inicio <= iso && fimDe(a) >= iso);
+    const caixa = janela(`<h2>${dataBR(iso)}</h2><ul class="ag-dia-lista">${l.map((a) => `<li><button class="link" data-id="${a.id}"><span class="ag-ponto" style="--c:${corTipoAg(a.tipo)}"></span>${esc(a.titulo)}</button>
+      <small>${esc(ROTULOS.agendaTipo[a.tipo] || '')} · ${esc(periodoTexto(a))}</small></li>`).join('')}</ul>`);
+    $$('[data-id]', caixa).forEach((x) => (x.onclick = tentar(async () => detalheAgenda(porId(x.dataset.id)))));
+  }));
+  $('[data-nova]', c).onclick = tentar(async () => {
+    const r = await formulario('Nova ação na agenda', camposAgenda(), { unidade_id: S.me.unidade_id, status: 'previsto', tipo: fTipo || 'missao' }, { enviar: (d) => D.criarAgenda(d) });
+    if (r) { aviso(`Registrada com o número ${r.codigo}`); navegar(); }
+  });
+  $('[data-csv]', c).onclick = () => baixarCSV('agenda-' + mes, doMes, [['codigo', 'Nº/ID'], [(a) => ROTULOS.agendaStatus[a.status], 'Status'], [(a) => ROTULOS.agendaTipo[a.tipo], 'Tipo'],
+    ['titulo', 'Título / Descrição da ação'], [periodoTexto, 'Período / Data'], ['data_inicio', 'Início'], ['data_fim', 'Fim'], ['local', 'Local / UF'], ['unidade_resp', 'Unidade responsável'],
+    ['responsavel', 'Responsável técnico'], ['tecnicos', 'Técnicos envolvidos'], ['passagens', 'Passagens e diárias'], ['veiculos', 'Veículos'], ['uniformes', 'Uniformes'],
+    ['relatorios', 'Relatórios'], ['observacoes', 'Observações'], [(a) => dataHoraBR(a.atualizado_em), 'Última atualização']]);
+  const bo = $('[data-outlook]', c);
+  if (bo) bo.onclick = tentar(async () => {
+    const r = await formulario('Calendário da Diretoria (Outlook)', [
+      { nome: 'url', rotulo: 'Endereço do calendário no Outlook', tipo: 'text', largo: true, ajuda: 'Cole o link do calendário compartilhado (começa com https://outlook.office.com ou https://outlook.office365.com). Deixe em branco para tirar o botão.' },
+    ], { url: params.agenda_diretoria_url || '' }, { enviar: async (d) => {
+      const u = String(d.url || '').trim();
+      if (u && !linkOutlookOk(u)) throw new Error('Use um link do Outlook (https://outlook.office.com/... ou https://outlook.office365.com/...).');
+      await D.salvarParametros({ agenda_diretoria_url: u || null }); return true; } });
+    if (r) { aviso('Link salvo'); navegar(); }
+  });
+}
 async function telaAgenda(c) {
   const q = qs();
   const anoHoje = hojeISO().slice(0, 4);
@@ -1443,26 +1564,7 @@ async function telaAgenda(c) {
     const r = await formulario('Nova ação na agenda', camposAgenda(), { unidade_id: S.me.unidade_id, status: 'previsto', tipo: 'missao' }, { enviar: (d) => D.criarAgenda(d) });
     if (r) { aviso(`Registrada com o número ${r.codigo}`); navegar(); }
   });
-  $$('tr[data-id]', c).forEach((tr) => (tr.onclick = tentar(async () => {
-    const a = lista.find((x) => String(x.id) === tr.dataset.id);
-    const it = (r, v) => `<div><dt>${r}</dt><dd>${esc(v || '—')}</dd></div>`;
-    const caixa = janela(`<h2>${esc(a.codigo)} · ${esc(a.titulo)}</h2><dl class="dados">
-      ${it('Status', ROTULOS.agendaStatus[a.status])}${it('Tipo', ROTULOS.agendaTipo[a.tipo])}${it('Período / data', periodoTexto(a))}${it('Local / UF', a.local)}
-      ${it('Unidade responsável', a.unidade_resp)}${it('Unidade no sistema', a.unidade_nome)}${it('Responsável técnico', a.responsavel)}${it('Técnicos envolvidos', a.tecnicos)}
-      ${it('Passagens e diárias', a.passagens)}${it('Veículos', a.veiculos)}${it('Uniformes', a.uniformes)}${it('Relatórios', a.relatorios)}
-      ${it('Observações', a.observacoes)}${it('Última atualização', dataHoraBR(a.atualizado_em))}</dl>
-      ${podeEditarAgenda(a) ? `<p class="acoes"><button class="sec" data-ed>Editar</button>${podeGerir(a.unidade_id) ? '<button class="perigo" data-ex>Excluir</button>' : ''}</p>` : ''}`);
-    const ed = $('[data-ed]', caixa);
-    if (ed) ed.onclick = tentar(async () => {
-      const r = await formulario('Editar ação ' + a.codigo, camposAgenda(), a, { enviar: (d) => D.editarAgenda(a.id, d).then(() => true) });
-      if (r) { aviso('Alterações salvas'); navegar(); }
-    });
-    const ex = $('[data-ex]', caixa);
-    if (ex) ex.onclick = tentar(async () => {
-      if (!confirm('Excluir esta ação da agenda?')) return;
-      await D.excluirAgenda(a.id); $('#modal').classList.add('oculto'); aviso('Ação excluída'); navegar();
-    });
-  })));
+  $$('tr[data-id]', c).forEach((tr) => (tr.onclick = tentar(async () => detalheAgenda(lista.find((x) => String(x.id) === tr.dataset.id)))));
 }
 
 // ---------- pautas da Diretoria ----------
