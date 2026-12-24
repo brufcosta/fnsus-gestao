@@ -1050,9 +1050,8 @@ function graficoFormatoLocal(atuais) {
   const leg = (itens) => `<p class="sub eq-leg-l">${itens.map(([t, cor]) => `<span><i class="leg-q" style="background:${cor}"></i> ${esc(t)}</span>`).join('')}</p>`;
   const locais = contar(atuais, loc), max = Math.max(1, ...locais.map(([, n]) => n));
   return leg(formatos.map((f, i) => [`${f} ${atuais.filter((p) => fmt(p) === f).length}`, corF(f, i)]))
-    + locais.slice(0, 8).map(([l, n]) => linha(l, n, max, formatos.map((f, i) => { const k = atuais.filter((p) => loc(p) === l && fmt(p) === f).length;
-      return { n: k, cor: corF(f, i), tip: `${l} · ${f}: ${k}` }; }))).join('')
-    + (locais.length > 8 ? `<p class="sub" style="margin:6px 0 0">+ ${locais.length - 8} outros locais</p>` : '');
+    + locais.map(([l, n]) => linha(l, n, max, formatos.map((f, i) => { const k = atuais.filter((p) => loc(p) === l && fmt(p) === f).length;
+      return { n: k, cor: corF(f, i), tip: `${l} · ${f}: ${k}` }; }))).join('');
 }
 async function telaRH(c) {
   if (S.me.perfil === 'profissional') {
