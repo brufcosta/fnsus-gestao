@@ -526,7 +526,7 @@ async function planoMatriz(wb, ctx, arquivo) {
   const iTer = col('terceiros'), iAt = col('atualizacao'), iPC = col('pontos criticos'), iObs = col('observacoes');
   const iPer = col('periodicidade'), iPri = col('prioritaria');
   const ST = { 'nao iniciado': 'a_fazer', iniciado: 'iniciada', 'em andamento': 'em_andamento', 'aguardando terceiros': 'aguardando', aguardando: 'aguardando',
-    concluido: 'concluida', cancelado: 'cancelada', bloqueado: 'bloqueada' };
+    concluido: 'concluida', cancelado: 'cancelada', bloqueado: 'aguardando' };
   const NUC = { 'governanca planejamento e prontidao': 'NGPP', 'missoes e operacoes': 'NMO', 'gestao das bases regionais': 'NGBR', 'educacao permanente': 'NEP', diretoria: 'DIREÇÃO', direcao: 'DIREÇÃO' };
   const porSigla = (sg) => S.unidades.find((u) => u.sigla === sg);
   const avisos = [], linhas = [], vistos = new Set();

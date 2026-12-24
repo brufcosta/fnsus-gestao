@@ -10,7 +10,7 @@ const hojeISO = () => new Date().toLocaleDateString('sv-SE');
 
 const ROTULOS = {
   perfil: { admin: 'Administrador', diretor: 'Diretor(a)', coordenador: 'Coordenador(a)', profissional: 'Profissional' },
-  status: { a_fazer: 'Não iniciado', iniciada: 'Iniciado', em_andamento: 'Em andamento', aguardando: 'Aguardando terceiros', bloqueada: 'Bloqueada', concluida: 'Concluído', cancelada: 'Cancelado', sem_status: 'Sem status' },
+  status: { a_fazer: 'Não iniciado', iniciada: 'Iniciado', em_andamento: 'Em andamento', aguardando: 'Aguardando terceiros', concluida: 'Concluído', cancelada: 'Cancelado', sem_status: 'Sem status' },
   prioridade: { baixa: 'Baixa', media: 'Média', alta: 'Alta', critica: 'Crítica' },
   tipoTarefa: { acao: 'Ação/Atividade', rotina: 'Rotina', tarefa: 'Tarefa', missao: 'Missão', projeto: 'Projeto' },
   tipoUnidade: { nucleo: 'Núcleo', base_regional: 'Base regional' },
@@ -263,7 +263,7 @@ const SECOES = () => [
   ['#/eventos', [['#/eventos', 'Eventos'], ...(podeMissoes() ? [['#/eventos/criterios', 'Fontes e critérios']] : [])]],
   ['#/agenda', [['#/agenda', 'Agenda FN-SUS']]],
   ['#/pautas', [['#/pautas', 'Pautas da Diretoria']]],
-  ['#/tarefas', [['#/tarefas', 'Ações e atividades']]],
+  ['#/tarefas', [['#/tarefas', 'Visão gerencial'], ['#/tarefas/atividades', 'Atividades'], ['#/tarefas/rotinas', 'Rotina']]],
   ['#/instrumentos', [['#/instrumentos', 'Contratos, compras e TED']]],
   ['#/rh', S.me.perfil === 'profissional' ? [['#/rh', 'Meus dados']] : [['#/rh', 'Visão gerencial'], ['#/rh/cadastro', 'Cadastro da equipe']]],
   ['#/calendario', [['#/calendario', 'Quem está disponível'], ['#/escalas', 'Escala diária / recesso'], ['#/sobreaviso', 'Sobreaviso'], ['#/ferias', 'Férias e afastamentos']]],
@@ -274,6 +274,7 @@ const SECOES = () => [
 function secaoDe(h) {
   let melhor = null;
   if (/^#\/rh\/\d+$/.test(h)) h = '#/rh/cadastro'; // a ficha fica na aba do cadastro
+  if (/^#\/tarefas\/\d+$/.test(h)) h = '#/tarefas/atividades';
   for (const [menu, abas] of SECOES()) for (const [hr] of abas) {
     if ((h === hr || h.startsWith(hr + '/')) && (!melhor || hr.length > melhor.aba.length)) melhor = { menu, abas, aba: hr };
   }
@@ -339,6 +340,8 @@ const ROTAS = [
   [/^#\/bases$/, telaBases],
   [/^#\/bases\/(\d+)$/, telaBase],
   [/^#\/nucleos\/(\d+)$/, telaNucleo],
+  [/^#\/tarefas\/atividades$/, (c) => telaTarefasLista(c, false)],
+  [/^#\/tarefas\/rotinas$/, (c) => telaTarefasLista(c, true)],
   [/^#\/prioritarias$/, () => { const p = qs(); p.set('prioritarias', '1'); location.replace('#/tarefas?' + p); }],
   [/^#\/instrumentos$/, telaInstrumentos],
   [/^#\/calendario$/, telaCalendario],
@@ -679,129 +682,144 @@ function rosca(itens, total, centro, legenda) {
   return `<svg viewBox="0 0 180 180" class="rosca" role="img" aria-label="Distribuição por situação"><g transform="rotate(-90 90 90)">${arcos}</g>
     <text x="90" y="88" class="rosca-n">${centro}</text><text x="90" y="110" class="rosca-s">${legenda}</text></svg>`;
 }
+// ---------- Ações e atividades: Visão gerencial | Atividades | Rotina ----------
+const ehRotina = (t) => t.tipo === 'rotina';
+const prioritariaT = (t) => t.prioritaria || ['alta', 'critica'].includes(t.prioridade);
+const paradaT = (t) => !ENCERRADA.includes(t.status) && (diasDesde(t.ultima_atualizacao || t.atualizado_em) ?? 0) > DIAS_PARADA;
+const uoDeT = (t) => t.uo || '(sem UO)';
+// faixa de prazo das ações em aberto
+const PRAZOS = [['venc', 'Vencidas', '#dc3c3d', 'Vencidas'], ['7', 'Até 7 dias', '#f47230', 'Vencem em até 7 dias'], ['30', 'De 8 a 30 dias', '#e3a33b', 'Vencem em 8 a 30 dias'],
+  ['sem', 'Sem prazo', '#8a96a8', 'Sem prazo definido']];
+function prazoDe(t) {
+  if (ENCERRADA.includes(t.status)) return '';
+  if (t.atrasada) return 'venc';
+  if (!t.prazo) return 'sem';
+  const h = hojeISO();
+  if (t.prazo <= addDias(h, 7)) return '7';
+  if (t.prazo <= addDias(h, 30)) return '30';
+  return 'longe';
+}
+const FILTROS_LISTA = ['uo', 'status', 'pessoa', 'atrasadas', 'prioritarias', 'prazo', 'parada', 'busca', 'minhas', 'unidade_id', 'tipo'];
+const topoAcoes = (botoes) => `<div class="topo"><div><h1>Ações e atividades</h1><p class="sub">Ações, atividades e rotinas das unidades</p></div>${botoes ? `<div class="acoes">${botoes}</div>` : ''}</div>`;
+
+// Aba 1: visão gerencial (sem barra de busca; tudo clicável leva à lista filtrada)
 async function telaTarefas(c) {
   const q = qs();
-  // o tipo é filtrado aqui (e não no banco) para os botões de tipo ficarem sempre visíveis
-  const geral = await D.tarefas({ unidade_id: q.get('unidade_id'), busca: q.get('busca'), minhas: q.get('minhas') });
-  const fTipo = q.get('tipo') || '';
-  const base = geral.filter((t) => !fTipo || t.tipo === fTipo);
-  const fSt = q.get('status'), fUo = q.get('uo'), fPes = q.get('pessoa'), fAt = q.get('atrasadas'), fPri = q.get('prioritarias');
-  const uoDe = (t) => t.uo || '(sem UO)';
-  const prioritaria = (t) => t.prioritaria || ['alta', 'critica'].includes(t.prioridade);
-  const parada = (t) => !ENCERRADA.includes(t.status) && (diasDesde(t.ultima_atualizacao || t.atualizado_em) ?? 0) > DIAS_PARADA;
-  const lista = base.filter((t) => (!fSt || t.status === fSt) && (!fUo || uoDe(t) === fUo) && (!fPes || (t.responsavel_nome || '(sem responsável)') === fPes)
-    && (!fAt || t.atrasada) && (!fPri || prioritaria(t)));
-  const STS = Object.keys(ROTULOS.status).filter((k) => base.some((t) => t.status === k));
-  // cards de números (cada um filtra a lista)
-  const CARDS = [
-    ['', 'registros', '#1a56b8', base.length, !fSt && !fPri && !fAt],
-    ['em_andamento', 'em andamento', '#2f80e2', base.filter((t) => t.status === 'em_andamento').length, fSt === 'em_andamento'],
-    ['concluida', 'concluídas', '#00a383', base.filter((t) => t.status === 'concluida').length, fSt === 'concluida'],
-    ['pri', 'prioritárias', '#dc3c3d', base.filter(prioritaria).length, !!fPri],
-    ['venc', 'vencidas', '#f47230', base.filter((t) => t.atrasada).length, !!fAt],
-  ];
-  // por UO (barras empilhadas pela situação)
-  const uos = [...new Set(base.map(uoDe))].map((uo) => ({ uo, l: base.filter((t) => uoDe(t) === uo) })).sort((a, b) => b.l.length - a.l.length);
+  // links antigos com filtros (#/tarefas?uo=…) vão direto para a lista
+  if (FILTROS_LISTA.some((k) => q.get(k))) { location.replace(`#/tarefas/${q.get('tipo') === 'rotina' ? 'rotinas' : 'atividades'}?${q}`); return; }
+  const geral = await D.tarefas({});
+  const acoes = geral.filter((t) => !ehRotina(t)), rotinas = geral.filter(ehRotina);
+  const abertas = acoes.filter((t) => !ENCERRADA.includes(t.status));
+  const L = (o = {}) => '#/tarefas/atividades?' + new URLSearchParams(o);
+  const CARDS = [[L(), 'ações e atividades', '#1a56b8', acoes.length], [L({ status: 'em_andamento' }), 'em andamento', '#2f80e2', acoes.filter((t) => t.status === 'em_andamento').length],
+    [L({ atrasadas: '1' }), acoes.filter((t) => t.atrasada).length === 1 ? 'vencida' : 'vencidas', '#dc3c3d', acoes.filter((t) => t.atrasada).length],
+    [L({ prioritarias: '1' }), acoes.filter(prioritariaT).length === 1 ? 'prioritária' : 'prioritárias', '#f47230', acoes.filter(prioritariaT).length],
+    ['#/tarefas/rotinas', rotinas.length === 1 ? 'rotina' : 'rotinas', '#00a383', rotinas.length]];
+  // situação (rosca)
+  const STS = Object.keys(ROTULOS.status).filter((k) => acoes.some((t) => t.status === k));
+  const itensSt = STS.map((k) => ({ k, rotulo: ROTULOS.status[k], valor: acoes.filter((t) => t.status === k).length, cor: COR[k] || '#8a96a8' }));
+  const situacao = `<div class="cartao"><h2>Situação das ações e atividades</h2><p class="sub">Clique numa cor para ver a lista.</p>
+    <div class="eq-rosca">${rosca(itensSt, acoes.length || 1, acoes.length, acoes.length === 1 ? 'registro' : 'registros')}
+    <ul class="eq-leg">${itensSt.map((i) => `<li><a class="eq-leg-f" href="${L({ status: i.k })}"><i class="leg-q" style="background:${i.cor}"></i>${esc(i.rotulo)} <b>${i.valor}</b></a></li>`).join('')}</ul></div></div>`;
+  // prazos e acompanhamento (só em aberto)
+  const faixas = [...PRAZOS.map(([k, t, cor, d]) => [L({ prazo: k }), t, cor, abertas.filter((x) => prazoDe(x) === k).length, d]),
+    [L({ parada: '1' }), 'Sem atualização', '#7b61c9', abertas.filter(paradaT).length, `Sem atualização há mais de ${DIAS_PARADA} dias`]];
+  const maxF = Math.max(1, ...faixas.map((f) => f[3]));
+  const prazos = `<div class="cartao aa-pessoas"><h2>Prazos e acompanhamento</h2><p class="sub">Prazo das ${abertas.length} em aberto · clique para ver a lista.</p>
+    ${faixas.map(([h, t, cor, n, d]) => `<a class="uo-linha" href="${h}"><span class="uo-nome" title="${esc(d)}">${esc(t)}</span>
+      <div class="uo-trilho" data-tip="${esc(d)}: ${n}"><div class="uo-barra" style="width:${(n / maxF) * 100}%">${n ? `<span class="seg" style="width:100%;background:${cor}"></span>` : ''}</div></div>
+      <span class="uo-total"><b>${n}</b></span></a>`).join('')}</div>`;
+  // por UO (barras pela situação; nome e pedaço clicáveis)
+  const uos = [...new Set(acoes.map(uoDeT))].map((uo) => ({ uo, l: acoes.filter((t) => uoDeT(t) === uo) })).sort((a, b) => b.l.length - a.l.length);
   const maxUo = Math.max(1, ...uos.map((x) => x.l.length));
-  const barrasUO = uos.map(({ uo, l }) => {
-    const sel = fUo === uo, apag = fUo && !sel;
-    const segs = STS.map((k) => { const n = l.filter((t) => t.status === k).length;
-      return n ? `<span class="seg ${fSt && fSt !== k ? 'apagado' : ''}" style="width:${(n / l.length) * 100}%;background:${COR[k]}" data-uo="${esc(uo)}" data-st="${k}"
-        data-tip="${esc(uoCurta(uo) || uo)} · ${esc(ROTULOS.status[k])}: ${n}"></span>` : ''; }).join('');
-    const vencidas = l.filter((t) => t.atrasada).length;
-    return `<div class="uo-linha ${sel ? 'sel' : ''} ${apag ? 'apagado' : ''}">
-      <button class="uo-nome" data-uo="${esc(uo)}" title="${esc(uo)}">${esc(uoCurta(uo) || uo)}</button>
-      <div class="uo-trilho"><div class="uo-barra" style="width:${(l.length / maxUo) * 100}%">${segs}</div></div>
-      <span class="uo-total"><b>${l.length}</b>${vencidas ? ` <span class="uo-venc" title="vencidas">${vencidas} venc.</span>` : ''}</span></div>`;
-  }).join('');
-  const legSt = STS.map((k) => `<button class="leg-st ${fSt === k ? 'sel' : ''} ${fSt && fSt !== k ? 'apagado' : ''}" data-st="${k}"><i class="leg-q" style="background:${COR[k]}"></i>${esc(ROTULOS.status[k])}</button>`).join('');
-  // carga por responsável (em aberto, com as vencidas em destaque)
+  const porUO = `<div class="cartao pd-nuc"><h2>Por UO responsável</h2><p class="sub">Clique no nome ou numa cor para ver a lista.</p>
+    <div class="leg-sts estatica">${itensSt.map((i) => `<span class="leg-st"><i class="leg-q" style="background:${i.cor}"></i>${esc(i.rotulo)}</span>`).join('')}</div>
+    ${uos.map(({ uo, l }) => { const v = l.filter((t) => t.atrasada).length;
+      return `<a class="uo-linha" href="${L({ uo })}"><span class="uo-nome" title="${esc(uo)}">${esc(uoCurta(uo) || uo)}</span>
+      <div class="uo-trilho"><div class="uo-barra" style="width:${(l.length / maxUo) * 100}%">${STS.map((k) => { const n = l.filter((t) => t.status === k).length;
+        return n ? `<span class="seg" style="width:${(n / l.length) * 100}%;background:${COR[k] || '#8a96a8'}" data-ir="${esc(L({ uo, status: k }))}" data-tip="${esc(uoCurta(uo) || uo)} · ${esc(ROTULOS.status[k])}: ${n}"></span>` : ''; }).join('')}</div></div>
+      <span class="uo-total"><b>${l.length}</b>${v ? ` <span class="uo-venc" title="vencidas">${v} venc.</span>` : ''}</span></a>`; }).join('') || '<p class="vazio">Sem registros.</p>'}</div>`;
+  // carga por responsável (em aberto; vencidas em vermelho)
   const carga = {};
-  base.filter((t) => !ENCERRADA.includes(t.status)).forEach((t) => { const x = (carga[t.responsavel_nome || '(sem responsável)'] ||= { n: 0, v: 0 }); x.n++; if (t.atrasada) x.v++; });
+  abertas.forEach((t) => { const x = (carga[t.responsavel_nome || '(sem responsável)'] ||= { n: 0, v: 0 }); x.n++; if (t.atrasada) x.v++; });
   const pessoas = Object.entries(carga).sort((a, b) => b[1].n - a[1].n || b[1].v - a[1].v);
-  const TOP = 12, maxP = Math.max(1, ...pessoas.map(([, x]) => x.n));
-  const listaPes = (q.get('todaspessoas') ? pessoas : pessoas.slice(0, TOP)).map(([n, x]) => `<div class="uo-linha pes ${fPes === n ? 'sel' : ''} ${fPes && fPes !== n ? 'apagado' : ''}">
-    <button class="uo-nome" data-pes="${esc(n)}" title="${esc(n)}">${esc(n)}</button>
-    <div class="uo-trilho"><div class="uo-barra" style="width:${(x.n / maxP) * 100}%" data-tip="${esc(n)}: ${x.n} em aberto${x.v ? `, ${x.v} vencida(s)` : ''}">
-      ${x.n - x.v ? `<span class="seg" style="width:${((x.n - x.v) / x.n) * 100}%;background:#1a56b8"></span>` : ''}${x.v ? `<span class="seg" style="width:${(x.v / x.n) * 100}%;background:#f47230"></span>` : ''}</div></div>
-    <span class="uo-total"><b>${x.n}</b></span></div>`).join('');
-  // filtros ativos (chips)
-  const chips = [
-    fSt && ['status', `Situação: ${ROTULOS.status[fSt] || fSt}`],
-    fPri && ['prioritarias', 'Prioritárias'],
-    fAt && ['atrasadas', 'Vencidas'],
-    fUo && ['uo', `UO: ${uoCurta(fUo) || fUo}`],
-    fPes && ['pessoa', `Responsável: ${fPes}`],
-  ].filter(Boolean);
-  const tipos = Object.keys(ROTULOS.tipoTarefa).filter((k) => geral.some((t) => t.tipo === k) || fTipo === k);
-  const LIM = 25, todas = q.get('todas');
-  const linhas = todas ? lista : lista.slice(0, LIM);
-  c.innerHTML = `<div class="topo"><div><h1>Ações e atividades</h1><p class="sub">Ações, atividades e rotinas das unidades</p></div>
-    <div class="acoes"><button data-nova>+ Nova ação / atividade</button><button class="sec" data-csv>Exportar CSV</button></div></div>
-    <div class="cartao aa-barra-filtros">
-      ${ehGlobal() ? `<select data-filtro="unidade_id" aria-label="Unidade"><option value="">Todas as unidades</option>${optUnidades().map((o) => `<option value="${o.value}" ${String(q.get('unidade_id')) === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}
-      <input type="search" data-busca value="${esc(q.get('busca') || '')}" placeholder="Buscar demanda, responsável…" aria-label="Buscar">
-      ${tipos.length > 1 ? `<div class="segmentos" role="group" aria-label="Tipo">${[['', 'Todos'], ...tipos.map((k) => [k, ROTULOS.tipoTarefa[k]])].map(([k, n]) => `<button data-tipo="${k}" class="${fTipo === k ? 'sel' : ''}" aria-pressed="${fTipo === k}">${esc(n)}</button>`).join('')}</div>` : ''}
-      <label class="interruptor"><input type="checkbox" data-filtro="minhas" ${q.get('minhas') ? 'checked' : ''}><span class="trilho"></span>Só as minhas</label>
-    </div>
-  <div class="pd-cards cinco">${CARDS.map(([k, t, cor, n, sel]) => `<button class="cartao aa-at ${sel ? 'sel' : ''}" data-card="${k}" style="--c:${cor}"><b>${n}</b><span>${t}</span></button>`).join('')}</div>
-  <div class="pd-painel">
-    <div class="cartao pd-nuc"><h2>Por UO responsável</h2><div class="leg-sts">${legSt}</div>${barrasUO || '<p class="vazio">Sem registros.</p>'}</div>
-    <div class="cartao aa-pessoas"><h2>Carga por responsável</h2><p class="sub">Em aberto · <i class="leg-q" style="background:#1a56b8"></i> no prazo ou sem prazo <i class="leg-q" style="background:#f47230"></i> vencidas · clique no nome para filtrar</p>
-      ${listaPes || '<p class="vazio">Nada em aberto.</p>'}
-      ${pessoas.length > TOP && !q.get('todaspessoas') ? `<p style="margin:10px 0 0"><button class="sec peq" data-todaspes>Ver todos os ${pessoas.length} responsáveis</button></p>` : ''}</div>
+  const TOP = 12, maxP = Math.max(1, ...pessoas.map(([, x]) => x.n)), todasP = q.get('todaspessoas');
+  const cargaH = `<div class="cartao aa-pessoas"><h2>Carga por responsável</h2><p class="sub">Em aberto · <i class="leg-q" style="background:#1a56b8"></i> no prazo ou sem prazo <i class="leg-q" style="background:#dc3c3d"></i> vencidas · clique para ver a lista</p>
+    ${(todasP ? pessoas : pessoas.slice(0, TOP)).map(([n, x]) => `<a class="uo-linha pes" href="${L({ pessoa: n })}"><span class="uo-nome" title="${esc(n)}">${esc(n)}</span>
+      <div class="uo-trilho"><div class="uo-barra" style="width:${(x.n / maxP) * 100}%" data-tip="${esc(n)}: ${x.n} em aberto${x.v ? `, ${x.v} ${x.v === 1 ? 'vencida' : 'vencidas'}` : ''}">
+        ${x.n - x.v ? `<span class="seg" style="width:${((x.n - x.v) / x.n) * 100}%;background:#1a56b8"></span>` : ''}${x.v ? `<span class="seg" style="width:${(x.v / x.n) * 100}%;background:#dc3c3d"></span>` : ''}</div></div>
+      <span class="uo-total"><b>${x.n}</b></span></a>`).join('') || '<p class="vazio">Nada em aberto.</p>'}
+    ${pessoas.length > TOP && !todasP ? `<p style="margin:10px 0 0"><button class="sec peq" data-todaspes>Ver todos os ${pessoas.length} responsáveis</button></p>` : ''}</div>`;
+  c.innerHTML = `${topoAcoes('<button data-nova>+ Nova ação / atividade</button>')}
+  <div class="pd-cards cinco">${CARDS.map(([h, t, cor, n]) => `<a class="cartao aa-at" href="${h}" style="--c:${cor}"><b>${n}</b><span>${t}</span></a>`).join('')}</div>
+  <div class="pd-painel">${situacao}${prazos}</div>
+  <div class="pd-painel">${porUO}${cargaH}</div>`;
+  G.ligarDicas(c);
+  $$('[data-ir]', c).forEach((el) => (el.onclick = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = el.dataset.ir; }));
+  $$('.rosca circle[data-st]', c).forEach((el) => (el.onclick = () => (location.hash = L({ status: el.dataset.st }))));
+  const tp = $('[data-todaspes]', c);
+  if (tp) tp.onclick = () => setQs({ todaspessoas: '1' });
+  $('[data-nova]', c).onclick = tentar(novaTarefa);
+}
+
+// Abas 2 e 3: listas de atividades e de rotinas (com a barra de busca)
+async function telaTarefasLista(c, rot) {
+  const q = qs();
+  const geral = await D.tarefas({ unidade_id: q.get('unidade_id'), busca: q.get('busca'), minhas: q.get('minhas') });
+  const base = geral.filter((t) => ehRotina(t) === rot);
+  const fSt = q.get('status'), fUo = q.get('uo'), fPes = q.get('pessoa'), fAt = q.get('atrasadas'), fPri = q.get('prioritarias'), fPz = q.get('prazo'), fPa = q.get('parada');
+  const lista = base.filter((t) => (!fSt || t.status === fSt) && (!fUo || uoDeT(t) === fUo) && (!fPes || (t.responsavel_nome || '(sem responsável)') === fPes)
+    && (!fAt || t.atrasada) && (!fPri || prioritariaT(t)) && (!fPz || prazoDe(t) === fPz) && (!fPa || paradaT(t)));
+  const STS = Object.keys(ROTULOS.status).filter((k) => base.some((t) => t.status === k) || fSt === k);
+  const chips = [fPri && ['prioritarias', 'Prioritárias'], fAt && ['atrasadas', 'Vencidas'], fPz && ['prazo', (PRAZOS.find(([k]) => k === fPz) || [, , , fPz])[3]],
+    fPa && ['parada', `Sem atualização há mais de ${DIAS_PARADA} dias`], fUo && ['uo', `UO: ${uoCurta(fUo) || fUo}`], fPes && ['pessoa', `Responsável: ${fPes}`]].filter(Boolean);
+  const LIM = 25, todas = q.get('todas'), linhas = todas ? lista : lista.slice(0, LIM);
+  const nome = rot ? ['rotina', 'rotinas'] : ['registro', 'registros'];
+  c.innerHTML = `${topoAcoes('<button data-nova>+ Nova ação / atividade</button><button class="sec" data-csv>Exportar CSV</button>')}
+  <div class="cartao aa-barra-filtros">
+    ${ehGlobal() ? `<select data-filtro="unidade_id" aria-label="Unidade"><option value="">Todas as unidades</option>${optUnidades().map((o) => `<option value="${o.value}" ${String(q.get('unidade_id')) === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}
+    <input type="search" data-busca value="${esc(q.get('busca') || '')}" placeholder="Buscar demanda, responsável…" aria-label="Buscar">
+    ${STS.length > 1 ? `<select data-filtro="status" aria-label="Situação"><option value="">Todas as situações</option>${STS.map((k) => `<option value="${k}" ${fSt === k ? 'selected' : ''}>${esc(ROTULOS.status[k])}</option>`).join('')}</select>` : ''}
+    <label class="interruptor"><input type="checkbox" data-filtro="minhas" ${q.get('minhas') ? 'checked' : ''}><span class="trilho"></span>Só as minhas</label>
   </div>
   <div class="cartao aa-lista">
-    <div class="aa-cab"><h2>${lista.length} ${lista.length === 1 ? 'registro' : 'registros'}</h2>
+    <div class="aa-cab"><h2>${lista.length} ${lista.length === 1 ? nome[0] : nome[1]}</h2>
       ${chips.map(([k, t]) => `<button class="chip-filtro" data-tira="${k}">${esc(t)} <span aria-hidden="true">✕</span></button>`).join('')}
       ${chips.length > 1 ? '<button class="sec peq" data-limpa>Limpar filtros</button>' : ''}</div>
-    <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>Demanda</th><th>Responsável</th><th>Situação</th><th>Prazo</th><th>Atualizado</th></tr></thead>
+    <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>${rot ? 'Rotina' : 'Demanda'}</th><th>Responsável</th>${rot ? '<th>Periodicidade</th>' : ''}<th>Situação</th>${rot ? '' : '<th>Prazo</th>'}<th>Atualizado</th></tr></thead>
     <tbody>${linhas.map((t) => { const d = diasDesde(t.ultima_atualizacao || t.atualizado_em);
-      return `<tr class="clicavel" data-id="${t.id}"><td><b>${esc(t.titulo)}</b><div class="sub" style="margin:0">${[ROTULOS.tipoTarefa[t.tipo], uoCurta(t.uo), ehGlobal() && !q.get('unidade_id') ? t.unidade_sigla : ''].filter(Boolean).map(esc).join(' · ')}
-        ${prioritaria(t) ? etq('critica', 'Prioritária') : ''}</div></td>
+      return `<tr class="clicavel" data-id="${t.id}"><td><b>${esc(t.titulo)}</b><div class="sub" style="margin:0">${[rot ? '' : ROTULOS.tipoTarefa[t.tipo], uoCurta(t.uo), ehGlobal() && !q.get('unidade_id') ? t.unidade_sigla : ''].filter(Boolean).map(esc).join(' · ')}
+        ${prioritariaT(t) ? etq('critica', 'Prioritária') : ''}</div></td>
       <td>${esc(t.responsavel_nome || '—')}</td>
-      <td>${etq(t.status, ROTULOS.status[t.status] || t.status)}${t.progresso ? `<div style="margin-top:4px">${barra(t.progresso)}</div>` : ''}</td>
-      <td>${t.prazo ? dataBR(t.prazo) : esc(t.prazo_texto || '—')}${t.atrasada ? ' ' + etq('atraso', 'Vencida') : ''}</td>
-      <td class="${parada(t) ? 'aa-parada' : ''}">${haDias(d)}</td></tr>`; }).join('')
-      || '<tr><td colspan="5" class="vazio">Nenhum registro com esses filtros.</td></tr>'}</tbody></table></div>
+      ${rot ? `<td>${esc(t.periodicidade || '—')}</td>` : ''}
+      <td>${etq(t.status, ROTULOS.status[t.status] || t.status)}${t.progresso && !rot ? `<div style="margin-top:4px">${barra(t.progresso)}</div>` : ''}</td>
+      ${rot ? '' : `<td>${t.prazo ? dataBR(t.prazo) : esc(t.prazo_texto || '—')}${t.atrasada ? ' ' + etq('atraso', 'Vencida') : ''}</td>`}
+      <td class="${paradaT(t) ? 'aa-parada' : ''}">${haDias(d)}</td></tr>`; }).join('')
+      || `<tr><td colspan="${rot ? 5 : 5}" class="vazio">Nenhum registro com esses filtros.</td></tr>`}</tbody></table></div>
     ${!todas && lista.length > LIM ? `<p style="text-align:center;margin:14px 0 0"><button class="sec" data-todas>Mostrar todos os ${lista.length}</button></p>` : ''}
   </div>`;
   ligarFiltros(c);
-  G.ligarDicas(c);
-  const alterna = (k, v) => setQs({ [k]: q.get(k) === v ? '' : v, todas: '' });
-  $$('[data-st]', c).forEach((el) => (el.onclick = (e) => { e.preventDefault();
-    if (el.dataset.uo !== undefined) setQs({ uo: el.dataset.uo, status: fSt === el.dataset.st && fUo === el.dataset.uo ? '' : el.dataset.st, todas: '' });
-    else alterna('status', el.dataset.st); }));
-  $$('button.uo-nome[data-uo]', c).forEach((b) => (b.onclick = () => alterna('uo', b.dataset.uo)));
-  $$('button[data-pes]', c).forEach((b) => (b.onclick = () => alterna('pessoa', b.dataset.pes)));
-  $$('[data-card]', c).forEach((b) => (b.onclick = () => { const k = b.dataset.card;
-    if (!k) setQs({ status: '', prioritarias: '', atrasadas: '', todas: '' });
-    else if (k === 'pri') alterna('prioritarias', '1');
-    else if (k === 'venc') alterna('atrasadas', '1');
-    else alterna('status', k); }));
-  $$('[data-tipo]', c).forEach((b) => (b.onclick = () => setQs({ tipo: b.dataset.tipo, todas: '' })));
   $$('[data-tira]', c).forEach((b) => (b.onclick = () => setQs({ [b.dataset.tira]: '' })));
   const lp = $('[data-limpa]', c);
-  if (lp) lp.onclick = () => setQs({ status: '', uo: '', pessoa: '', atrasadas: '', prioritarias: '', todas: '' });
+  if (lp) lp.onclick = () => setQs({ status: '', uo: '', pessoa: '', atrasadas: '', prioritarias: '', prazo: '', parada: '', todas: '' });
   const td = $('[data-todas]', c);
   if (td) td.onclick = () => setQs({ todas: '1' });
-  const tp = $('[data-todaspes]', c);
-  if (tp) tp.onclick = () => setQs({ todaspessoas: '1' });
   const bu = $('[data-busca]', c);
   let tm;
   bu.oninput = () => { clearTimeout(tm); tm = setTimeout(() => setQs({ busca: bu.value.trim(), todas: '' }), 500); };
   if (q.get('busca')) { bu.focus(); bu.setSelectionRange(bu.value.length, bu.value.length); }
   $('[data-nova]', c).onclick = tentar(novaTarefa);
-  $('[data-csv]', c).onclick = () => baixarCSV('acoes-atividades', lista, [['id', 'Nº'], ['unidade_sigla', 'Núcleo'], ['uo', 'UO responsável'], ['uo_apoio', 'UO/Núcleo apoio'],
+  $('[data-csv]', c).onclick = () => baixarCSV(rot ? 'rotinas' : 'acoes-atividades', lista, [['id', 'Nº'], ['unidade_sigla', 'Núcleo'], ['uo', 'UO responsável'], ['uo_apoio', 'UO/Núcleo apoio'],
     ['titulo', 'Demandas'], [(t) => ROTULOS.tipoTarefa[t.tipo], 'Tipo'], ['responsavel_nome', 'Responsável'], ['corresponsaveis', 'Corresponsável'],
-    [(t) => (t.prazo ? dataBR(t.prazo) : t.prazo_texto || ''), 'Prazo'], [(t) => ROTULOS.status[t.status], 'Status'], ['terceiros', 'Terceiros'],
+    [(t) => (t.prazo ? dataBR(t.prazo) : t.prazo_texto || ''), 'Prazo'], [(t) => ROTULOS.status[t.status] || t.status, 'Status'], ['terceiros', 'Terceiros'],
     [(t) => dataHoraBR(t.ultima_atualizacao || t.atualizado_em), 'Atualização'], ['pontos_criticos', 'Pontos Críticos'], ['observacoes', 'Observações'],
     ['periodicidade', 'Periodicidade'], [(t) => (t.prioritaria ? 'Sim' : 'Não'), 'Prioritária'], [(t) => ROTULOS.prioridade[t.prioridade], 'Prioridade'], ['progresso', 'Progresso (%)']]);
   $$('tr[data-id]', c).forEach((tr) => (tr.onclick = () => (location.hash = '#/tarefas/' + tr.dataset.id)));
 }
 async function telaTarefa(c, id) {
   const t = await D.tarefa(id);
-  c.innerHTML = `<p><a href="#/tarefas">← Ações e atividades</a></p>
+  if (t.tipo === 'rotina') $$('nav.abas a').forEach((x) => x.classList.toggle('sel', x.getAttribute('href') === '#/tarefas/rotinas'));
+  c.innerHTML = `<p><a href="${t.tipo === 'rotina' ? '#/tarefas/rotinas' : '#/tarefas/atividades'}">← ${t.tipo === 'rotina' ? 'Rotina' : 'Atividades'}</a></p>
   <div class="topo"><div><h1>${esc(t.titulo)}</h1><p class="sub">${ROTULOS.tipoTarefa[t.tipo] || ''} · ${esc(t.unidade_nome)} · criada por ${esc(t.criado_por_nome || '—')} em ${dataHoraBR(t.criado_em)}</p></div>
     <div class="acoes">${t.pode_editar ? '<button class="sec" data-editar>Editar</button>' : ''}${t.pode_excluir ? '<button class="perigo" data-excluir>Excluir</button>' : ''}</div></div>
   <div class="cartao"><dl class="dados">
@@ -845,7 +863,7 @@ async function telaTarefa(c, id) {
     if (!confirm('Excluir definitivamente esta tarefa e seu histórico?')) return;
     await D.excluirTarefa(id);
     aviso('Tarefa excluída');
-    location.hash = '#/tarefas';
+    location.hash = '#/tarefas/atividades';
   });
 }
 
@@ -1101,10 +1119,8 @@ async function telaRH(c) {
     <div class="cartao aa-pessoas"><h2>Por vínculo</h2><p class="sub">Clique para ver os profissionais.</p>${barrasV}</div>
     <div class="cartao aa-pessoas"><h2>Formato e local de trabalho</h2><p class="sub">Clique num local, numa cor ou na legenda para ver os profissionais.</p>${fl}</div>
   </div>` : '';
-  const extra = [vagas.length && [cad({ situacao: 'vaga' }), vagas.length, vagas.length === 1 ? 'vaga em aberto' : 'vagas em aberto'],
-    pend && [cad({ conferir: '1' }), pend, pend === 1 ? 'cadastro com pendência' : 'cadastros com pendência']].filter(Boolean);
+  const extra = [pend && [cad({ conferir: '1' }), pend, pend === 1 ? 'cadastro com pendência' : 'cadastros com pendência']].filter(Boolean);
   c.innerHTML = `${topoEquipe('')}
-  ${ehGlobal() ? barraUnidade(un) : ''}
   <div class="cartao pd-total eq-total" style="--c:#1a56b8"><b>${atuais.length}</b><span>no quadro atual</span>
     ${extra.length ? `<div class="eq-extra">${extra.map(([h, n, t]) => `<a href="${h}"><b>${n}</b> ${t}</a>`).join('')}</div>` : ''}</div>
   ${graf}${tabQ}${tabB}
