@@ -266,7 +266,7 @@ const SECOES = () => [
   ['#/tarefas', [['#/tarefas', 'Visão gerencial'], ['#/tarefas/atividades', 'Atividades'], ['#/tarefas/rotinas', 'Rotina']]],
   ['#/instrumentos', [['#/instrumentos', 'Contratos, compras e TED']]],
   ['#/rh', S.me.perfil === 'profissional' ? [['#/rh', 'Meus dados']] : [['#/rh', 'Visão gerencial'], ['#/rh/cadastro', 'Cadastro da equipe']]],
-  ['#/calendario', [['#/calendario', 'Quem está disponível'], ['#/escalas', 'Escala diária / recesso'], ['#/sobreaviso', 'Sobreaviso'], ['#/ferias', 'Férias e afastamentos']]],
+  ['#/calendario', [['#/calendario', 'Visão gerencial'], ['#/escalas', 'Escala diária'], ['#/sobreaviso', 'Sobreaviso'], ['#/ferias', 'Férias e afastamentos']]],
   ['#/bases', [['#/bases', 'Bases Regionais'], ...NUCLEOS_MENU.map((sg) => unidadePorSigla(sg)).filter(Boolean).map((u) => [`#/nucleos/${u.id}`, u.sigla])]],
   ...(ADMIN_ABAS().length ? [[ADMIN_ABAS()[0][0], ADMIN_ABAS()]] : []),
 ];
@@ -868,6 +868,10 @@ async function telaTarefa(c, id) {
 }
 
 // ---------- escalas ----------
+// ---------- Disponibilidade: cabeçalho e barra no padrão ----------
+const topoDisp = (sub, botoes) => `<div class="topo"><div><h1>Disponibilidade</h1><p class="sub">${sub}</p></div>${botoes ? `<div class="acoes">${botoes}</div>` : ''}</div>`;
+const selUnidade = (un, todas = 'Todas as unidades') => `<select data-filtro="unidade_id" aria-label="Unidade"><option value="">${todas}</option>${
+  optUnidades().map((o) => `<option value="${o.value}" ${String(un || '') === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
 async function telaEscalas(c) {
   const q = qs();
   const mes = q.get('mes') || hojeISO().slice(0, 7);
@@ -895,11 +899,10 @@ async function telaEscalas(c) {
     return { pres, min, tem: doDia.length > 0, ok: !doDia.length || !min || pres >= min };
   });
   const classeDia = (x) => `${x.dow % 6 === 0 || feriado[x.iso] ? 'fds' : ''} ${x.iso === hojeISO() ? 'hoje' : ''}`;
-  c.innerHTML = `<div class="topo"><div><h1>Escala diária / recesso</h1><p class="sub">${esc(nomeMes)}${un ? ' · ' + esc((S.unidades.find((u) => String(u.id) === String(un)) || {}).nome || '') : ' · todas as unidades'}</p></div>
-    <div class="acoes">${podeLancar ? '<button data-lancar>+ Lançar escala</button>' : ''}<button class="sec" data-csv>Exportar CSV</button><button class="sec" data-imprimir>Imprimir</button></div></div>
-  <div class="filtros">${filtroUnidadeHTML(un)}
-    <div class="campo"><label>Mês</label><input type="month" data-filtro="mes" value="${mes}"></div>
-    <div class="acoes"><button class="sec" data-mes="${mesDesloc(-1)}">◀ Anterior</button><button class="sec" data-mes="${mesDesloc(1)}">Próximo ▶</button></div></div>
+  c.innerHTML = `${topoDisp('Escala diária e recesso de cada profissional', `${podeLancar ? '<button data-lancar>+ Lançar escala</button>' : ''}<button class="sec" data-csv>Exportar CSV</button><button class="sec" data-imprimir>Imprimir</button>`)}
+  <div class="cartao aa-barra-filtros ag-filtros">${ehGlobal() ? selUnidade(un) : ''}
+    <div class="ag-nav"><button class="sec" data-mes="${mesDesloc(-1)}" aria-label="Mês anterior">‹</button><b>${esc(nomeMes.charAt(0).toUpperCase() + nomeMes.slice(1))}</b><button class="sec" data-mes="${mesDesloc(1)}" aria-label="Próximo mês">›</button>
+      ${mes !== hojeISO().slice(0, 7) ? `<button class="sec peq" data-mes="${hojeISO().slice(0, 7)}">Hoje</button>` : ''}</div></div>
   <div class="tabela-wrap"><table class="escala"><thead><tr><th class="nome">Profissional</th>${dias.map((x) => `<th class="${classeDia(x)}" title="${esc(feriado[x.iso] || '')}">${x.n}<br>${feriado[x.iso] ? '★' : 'DSTQQSS'[x.dow]}</th>`).join('')}</tr></thead>
   <tbody>${d.profissionais.map((p) => `<tr><td class="nome">${esc(p.nome)}<div class="sub" style="margin:0">${esc(p.cargo || p.categoria || '')}</div></td>${dias.map((x) => {
     const aus = ausente(p.id, x.iso);
@@ -954,13 +957,20 @@ async function telaEscalas(c) {
 // ---------- férias ----------
 async function telaFerias(c) {
   const q = qs();
-  const lista = await D.ferias(filtros());
-  c.innerHTML = `<div class="topo"><div><h1>Férias e afastamentos</h1><p class="sub">${ehGestor() ? 'Solicitações, aprovações e calendário de ausências.' : 'Solicite e acompanhe suas férias.'}</p></div>
-    <div class="acoes"><button data-nova>+ ${ehGestor() ? 'Registrar' : 'Solicitar'} férias/afastamento</button><button class="sec" data-csv>Exportar CSV</button></div></div>
-  <div class="filtros">${filtroUnidadeHTML(q.get('unidade_id'))}
-    <div class="campo"><label>Situação</label><select data-filtro="status"><option value="">Todas</option>${opts(ROTULOS.ferias).map((o) => `<option value="${o.value}" ${q.get('status') === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}</select></div>
-    <div class="campo"><label>Ano</label><input type="number" data-filtro="ano" value="${esc(q.get('ano') || '')}" placeholder="Todos"></div></div>
-  <div class="tabela-wrap"><table><thead><tr><th>Profissional</th>${ehGestor() ? '<th>Unidade</th>' : ''}<th>Tipo</th><th>Período</th><th>Dias</th><th>Situação</th><th>Observações</th><th></th></tr></thead>
+  const { status: fSt, ...semSt } = filtros();
+  const todas = await D.ferias(semSt);
+  const lista = todas.filter((f) => !fSt || f.status === fSt);
+  const anoH = Number(hojeISO().slice(0, 4)), anos = [anoH + 1, anoH, anoH - 1, anoH - 2];
+  const CORF = { solicitada: '#7b61c9', aprovada: '#00a383', reprovada: '#dc3c3d', cancelada: '#8a96a8' };
+  c.innerHTML = `${topoDisp(ehGestor() ? 'Férias, licenças e afastamentos: pedidos, aprovações e registros' : 'Solicite e acompanhe suas férias',
+    `<button data-nova>+ ${ehGestor() ? 'Registrar' : 'Solicitar'} férias/afastamento</button><button class="sec" data-csv>Exportar CSV</button>`)}
+  <div class="cartao aa-barra-filtros">${ehGlobal() ? selUnidade(q.get('unidade_id')) : ''}
+    <select data-filtro="ano" aria-label="Ano"><option value="">Todos os anos</option>${anos.map((a) => `<option ${q.get('ano') === String(a) ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
+  <div class="pd-cards">${Object.entries(ROTULOS.ferias).map(([k, v]) => { const n = todas.filter((f) => f.status === k).length;
+    return `<button class="cartao aa-at ${fSt === k ? 'sel' : ''}" data-st="${k}" style="--c:${CORF[k] || '#1a56b8'}"><b>${n}</b><span>${esc(k === 'solicitada' ? 'aguardando aprovação' : v.toLowerCase() + (n === 1 ? '' : 's'))}</span></button>`; }).join('')}</div>
+  <div class="cartao aa-lista"><div class="aa-cab"><h2>${lista.length} ${lista.length === 1 ? 'registro' : 'registros'}</h2>
+    ${fSt ? `<button class="chip-filtro" data-tira="status">${esc(ROTULOS.ferias[fSt] || fSt)} <span aria-hidden="true">✕</span></button>` : ''}</div>
+  <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>Profissional</th>${ehGestor() ? '<th>Unidade</th>' : ''}<th>Tipo</th><th>Período</th><th>Dias</th><th>Situação</th><th>Observações</th><th></th></tr></thead>
   <tbody>${lista.map((f) => `<tr><td>${esc(f.profissional_nome)}</td>${ehGestor() ? `<td>${esc(f.unidade_sigla || f.unidade_nome)}</td>` : ''}
     <td>${ROTULOS.tipoFerias[f.tipo] || esc(f.tipo)}</td><td>${dataBR(f.data_inicio)} a ${dataBR(f.data_fim)}${f.periodo_aquisitivo ? `<div class="sub" style="margin:0">Aquisitivo: ${esc(f.periodo_aquisitivo)}</div>` : ''}</td>
     <td>${f.dias}</td><td>${etq(f.status, ROTULOS.ferias[f.status])}${f.decidido_por_nome ? `<div class="sub" style="margin:0">${esc(f.decidido_por_nome)}</div>` : ''}</td>
@@ -971,8 +981,10 @@ async function telaFerias(c) {
     <td>${f.status === 'solicitada' && ehGestor() && f.profissional_id !== S.me.profissional_id ? `<div class="acoes"><button class="verde peq" data-dec="aprovada" data-id="${f.id}">Aprovar</button><button class="perigo peq" data-dec="reprovada" data-id="${f.id}">Reprovar</button></div>` : ''}
       ${f.status === 'aprovada' && ehGestor() ? `<button class="sec peq" data-dec="cancelada" data-id="${f.id}">Cancelar</button>` : ''}
       ${f.status === 'solicitada' && f.solicitado_por === S.me.id ? `<button class="sec peq" data-canc="${f.id}">Desistir</button>` : ''}</td></tr>`).join('')
-    || '<tr><td colspan="8" class="vazio">Nenhum registro.</td></tr>'}</tbody></table></div>`;
+    || '<tr><td colspan="8" class="vazio">Nenhum registro.</td></tr>'}</tbody></table></div></div>`;
   ligarFiltros(c);
+  $$('[data-st]', c).forEach((b) => (b.onclick = () => setQs({ status: fSt === b.dataset.st ? '' : b.dataset.st })));
+  $$('[data-tira]', c).forEach((b) => (b.onclick = () => setQs({ [b.dataset.tira]: '' })));
   $('[data-csv]', c).onclick = () => baixarCSV('ferias', lista, [['profissional_nome', 'Profissional'], ['unidade_nome', 'Unidade'],
     [(f) => ROTULOS.tipoFerias[f.tipo], 'Tipo'], ['periodo_aquisitivo', 'Período aquisitivo'], ['data_inicio', 'Início'], ['data_fim', 'Fim'],
     ['dias', 'Dias'], ['quinzenas_afetadas', 'Quinzenas afetadas'], ['substituto', 'Substituto'], [(f) => ROTULOS.ferias[f.status], 'Situação'], ['decidido_por_nome', 'Decidido por'], ['parecer', 'Parecer'], ['observacao', 'Observação']]);
@@ -1375,8 +1387,9 @@ async function telaSobreaviso(c) {
   const { periodos, vagas } = await D.sobreaviso(ano);
   const opAnos = [...new Set([...anos, ano])].sort();
   const proximoSemGerar = !anos.includes(ano + 1) ? ano + 1 : null;
-  const topo = `<div class="topo"><div><h1>Escala de sobreaviso</h1><p class="sub">Quinzenas de ${ano} · Campo (Missão Exploratória), Diretoria e Bases Regionais</p></div>
-    <div class="acoes">${ehGlobal() && !periodos.length ? `<button data-gerar="${ano}">Criar as quinzenas de ${ano}</button>` : ''}
+  const gereAlguma = vagas.some((v) => podeGerir(v.unidade_id));
+  const topo = `<div class="topo"><div><h1>Disponibilidade</h1><p class="sub">Sobreaviso de ${ano} · Campo (Missão Exploratória), Diretoria e Bases Regionais</p></div>
+    <div class="acoes">${periodos.length && gereAlguma ? '<button data-escalar>+ Escalar no sobreaviso</button>' : ''}${ehGlobal() && !periodos.length ? `<button data-gerar="${ano}">Criar as quinzenas de ${ano}</button>` : ''}
     ${ehGlobal() && periodos.length && proximoSemGerar ? `<button class="sec" data-gerar="${proximoSemGerar}">Criar quinzenas de ${proximoSemGerar}</button>` : ''}
     ${periodos.length ? '<button class="sec" data-csv>Exportar CSV (ano)</button><button class="sec" data-imprimir>Imprimir</button>' : ''}</div></div>`;
   const ligarGerar = () => $$('[data-gerar]', c).forEach((b) => (b.onclick = tentar(async () => {
@@ -1408,9 +1421,13 @@ async function telaSobreaviso(c) {
       <div class="tabela-wrap"><table><thead><tr>${g === 'base' ? '<th>Base regional</th>' : ''}<th>Função</th><th>Nome completo</th><th>UO</th><th>Cargo / função</th><th>Status</th><th>Observações</th><th></th></tr></thead>
       <tbody>${l.map(linhaVaga).join('')}</tbody></table></div></div>`;
   };
+  const dq = doPer(per.id), preench = dq.filter((v) => v.profissional_id).length;
+  const CQ = [['quinzena', `vagas na ${esc(per.codigo)}`, '#1a56b8', dq.length], ['', 'preenchidas', '#00a383', preench], ['', 'em aberto', '#f47230', dq.length - preench],
+    ['', 'com férias no período', '#dc3c3d', dq.filter((v) => v.conflito_ferias).length]];
   c.innerHTML = topo + `
-  <div class="filtros"><div class="campo"><label>Ano</label><select data-filtro="ano">${opAnos.map((a) => `<option ${a === ano ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
-    <div class="campo"><label>Quinzena</label><select data-filtro="periodo">${periodos.map((p) => `<option value="${p.id}" ${p.id === per.id ? 'selected' : ''}>${esc(p.codigo)} — ${dataBR(p.inicio)} a ${dataBR(p.fim)}${p.descricao ? ' (' + esc(p.descricao) + ')' : ''}</option>`).join('')}</select></div></div>
+  <div class="cartao aa-barra-filtros"><select data-filtro="ano" aria-label="Ano">${opAnos.map((a) => `<option ${a === ano ? 'selected' : ''}>${a}</option>`).join('')}</select>
+    <select data-filtro="periodo" aria-label="Quinzena">${periodos.map((p) => `<option value="${p.id}" ${p.id === per.id ? 'selected' : ''}>${esc(p.codigo)} — ${dataBR(p.inicio)} a ${dataBR(p.fim)}${p.descricao ? ' (' + esc(p.descricao) + ')' : ''}</option>`).join('')}</select></div>
+  <div class="pd-cards">${CQ.map(([, t, cor, n]) => `<div class="cartao aa-at estatico" style="--c:${cor}"><b>${n}</b><span>${t}</span></div>`).join('')}</div>
   ${minhas.length ? `<div class="destaque">Você está escalado(a) no sobreaviso em: <b>${minhas.map((v) => `${esc(v.codigo)} (${dataBR(v.inicio)} a ${dataBR(v.fim)})`).join(', ')}</b></div>` : ''}
   <h2>${esc(per.codigo)} — ${dataBR(per.inicio)} a ${dataBR(per.fim)}${per.descricao ? ' · ' + esc(per.descricao) : ''}</h2>
   ${grupoHTML('campo')}${grupoHTML('diretoria')}${grupoHTML('base')}
@@ -1427,6 +1444,22 @@ async function telaSobreaviso(c) {
     [(v) => ROTULOS.grupoSobre[v.grupo], 'Equipe'], [(v) => (v.grupo === 'base' ? v.unidade_nome : ''), 'Base regional'], ['funcao', 'Função'],
     [(v) => v.profissional_nome || 'VAGA EM ABERTO', 'Nome completo'], ['profissional_unidade', 'UO'], ['profissional_cargo', 'Cargo/função'],
     [(v) => (v.profissional_id ? ROTULOS.sobreStatus[v.status] : ''), 'Status'], [(v) => (v.conflito_ferias ? 'Sim' : ''), 'Férias no período'], ['observacao', 'Observações']]);
+  const be = $('[data-escalar]', c);
+  if (be) be.onclick = tentar(async () => {
+    const minhasV = dq.filter((v) => podeGerir(v.unidade_id));
+    const eq = await nomesPessoas();
+    const r = await formulario(`Escalar no sobreaviso — ${per.codigo} (${dataBR(per.inicio)} a ${dataBR(per.fim)})`, [
+      { nome: 'vaga', rotulo: 'Vaga', tipo: 'select', obrigatorio: true, largo: true, opcoes: minhasV.map((v) => ({ value: v.id,
+        label: `${ROTULOS.grupoSobre[v.grupo]}${v.grupo === 'base' ? ' · ' + v.unidade_nome : ''} · ${v.funcao || 'sem função'} — ${v.profissional_nome || 'EM ABERTO'}` })) },
+      { nome: 'profissional_id', rotulo: 'Profissional', tipo: 'select', obrigatorio: true, largo: true, opcoes: eq.map((p) => ({ value: p.id, label: p.nome })) },
+      { nome: 'status', rotulo: 'Status', tipo: 'select', vazio: false, opcoes: opts(ROTULOS.sobreStatus) },
+      { nome: 'observacao', rotulo: 'Observações (acionamentos, trocas…)', tipo: 'textarea', largo: true },
+    ], { vaga: (minhasV.find((v) => !v.profissional_id) || minhasV[0] || {}).id || '' }, {
+      intro: '<p class="sub">Para outra quinzena, escolha-a antes na barra de filtros. Regras: um nome por função; não escalar a mesma pessoa em duas funções; evitar quem estiver de férias.</p>',
+      botao: 'Escalar', enviar: (d) => { const v = minhasV.find((x) => String(x.id) === String(d.vaga));
+        return D.editarVaga(v.id, { funcao: v.funcao, profissional_id: d.profissional_id, status: d.status, observacao: d.observacao }).then(() => true); } });
+    if (r) { aviso('Escala de sobreaviso atualizada'); navegar(); }
+  });
   $$('[data-vaga]', c).forEach((b) => (b.onclick = tentar(async () => {
     const v = vagas.find((x) => String(x.id) === b.dataset.vaga);
     const eq = await nomesPessoas();

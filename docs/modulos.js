@@ -436,19 +436,52 @@ async function telaCalendario(c) {
   const legenda = `<div class="disp-leg">${Object.entries(DISP).filter(([k]) => k !== 'O').map(([, [l, n, cl]]) => `<span><i class="${cl}">${l}</i>${n}</span>`).join('')}
     <span><i class="d-fer pend">F</i>Pedido aguardando aprovação</span><span><i class="fds-i"></i>Fim de semana / feriado</span></div>`;
   const cabDias = dias.map((iso) => `<th class="${fds(iso) ? 'fds' : ''} ${iso === hoje ? 'hoje' : ''}" title="${feriado[iso] ? esc(feriado[iso]) : ''}">${DOW[new Date(iso + 'T12:00:00Z').getUTCDay()]}<b>${Number(iso.slice(8))}</b>${feriado[iso] ? '<span>★</span>' : ''}</th>`).join('');
-  const topo = `<div class="topo"><div><h1>Disponibilidade da equipe</h1><p class="sub">${nav.nome}${un ? ' · ' + esc(unidadeId(un)?.nome || '') : ' · visão geral por unidade'}</p></div>
-    <div class="filtros">${filtroUnidadeHTML(un)}<div class="campo"><label>Mês</label><input type="month" data-filtro="mes" value="${mes}"></div>
-    <button class="sec" data-mes="${nav.ant}">◀</button><button class="sec" data-mes="${hoje.slice(0, 7)}">Hoje</button><button class="sec" data-mes="${nav.prox}">▶</button></div></div>`;
+  const nomeMes = nav.nome.charAt(0).toUpperCase() + nav.nome.slice(1);
+  const topo = `${topoDisp('Quem está disponível em cada dia', ehGestor() ? '<button data-aus>+ Inserir</button>' : '')}
+    <div class="cartao aa-barra-filtros ag-filtros">${ehGlobal() ? selUnidade(un) : ''}
+      <div class="ag-nav"><button class="sec" data-mes="${nav.ant}" aria-label="Mês anterior">‹</button><b>${nomeMes}</b><button class="sec" data-mes="${nav.prox}" aria-label="Próximo mês">›</button>
+      ${mes !== hoje.slice(0, 7) ? `<button class="sec peq" data-mes="${hoje.slice(0, 7)}">Hoje</button>` : ''}</div></div>`;
 
   // Resumo de hoje (ou do 1º dia do mês, se outro mês)
   const ref = hoje.startsWith(mes) ? hoje : dias[0];
   const conta = (lista, ks) => lista.filter((p) => { const s = principal(p.id, ref); return s && !s.pend && ks.includes(s.k); }).length;
   const pendentes = d.ausencias.filter((a) => a.status === 'solicitada').length;
-  const kpis = (lista) => `<div class="grade kpi">${kpi(lista.length - lista.filter((p) => foraNoDia(p.id, ref)).length + '/' + lista.length, `Disponíveis ${ref === hoje ? 'hoje' : 'em ' + dataBR(ref)}`)}
-    ${kpi(conta(lista, ['ferias', 'licenca', 'afastamento', 'abono']), 'De férias / licença / afastamento')}${kpi(conta(lista, ['ausencia']), 'Ausência justificada', conta(lista, ['ausencia']))}
-    ${kpi(conta(lista, ['S']), 'Em sobreaviso')}${kpi(conta(lista, ['X']), 'Em missão')}
-    ${kpi(pendentes, ehGestor() ? '<a href="#/ferias?status=solicitada">Pedidos aguardando aprovação</a>' : 'Pedidos aguardando aprovação', pendentes)}</div>`;
+  const kpis = (lista) => { const disp = lista.length - lista.filter((p) => foraNoDia(p.id, ref)).length, quando = ref === hoje ? 'hoje' : 'em ' + dataBR(ref).slice(0, 5);
+    const C = [[null, `disponíveis ${quando} (de ${lista.length})`, '#00a383', disp],
+      ['#/ferias?status=aprovada', 'de férias, licença ou afastamento', '#e3a33b', conta(lista, ['ferias', 'licenca', 'afastamento', 'abono'])],
+      ['#/ferias?status=aprovada', 'com ausência justificada', '#f47230', conta(lista, ['ausencia'])],
+      ['#/sobreaviso', 'em sobreaviso', '#2f80e2', conta(lista, ['S'])], [null, 'em missão', '#dc3c3d', conta(lista, ['X'])],
+      [ehGestor() ? '#/ferias?status=solicitada' : null, pendentes === 1 ? 'pedido aguardando aprovação' : 'pedidos aguardando aprovação', '#7b61c9', pendentes]];
+    return `<div class="pd-cards seis">${C.map(([h, t, cor, n]) => (h ? `<a class="cartao aa-at" href="${h}" style="--c:${cor}">` : `<div class="cartao aa-at estatico" style="--c:${cor}">`)
+      + `<b>${n}</b><span>${t}</span>${h ? '</a>' : '</div>'}`).join('')}</div>`; };
 
+  // Inserir: na visão geral, qualquer pessoa visível; numa unidade, só as dela
+  const quem = un ? pessoas.filter((p) => String(p.unidade_id) === String(un)) : pessoas;
+  const TIPOS_INS = [['ferias', 'Férias'], ['licenca', 'Licença'], ['afastamento', 'Afastamento'], ['abono', 'Abono / folga'], ['ausencia', 'Ausência justificada'],
+    ['R', 'Recesso'], ['S', 'Sobreaviso'], ['X', 'Missão']];
+  const registrar = async (pid, iso) => {
+    const r = await formulario('Inserir no calendário', [
+      { nome: 'profissional_id', rotulo: 'Profissional', tipo: 'select', obrigatorio: true, vazio: pid ? false : 'Escolha o profissional', opcoes: quem.map((p) => ({ value: p.id, label: p.nome + (un ? '' : ` (${unidadeId(p.unidade_id)?.sigla || ''})`) })) },
+      { nome: 'tipo', rotulo: 'O que inserir', tipo: 'select', vazio: false, opcoes: TIPOS_INS.map(([value, label]) => ({ value, label })) },
+      { nome: 'data_inicio', rotulo: 'De', tipo: 'date', obrigatorio: true }, { nome: 'data_fim', rotulo: 'Até', tipo: 'date', obrigatorio: true },
+      { nome: 'local', rotulo: 'Local (para missão)' },
+      { nome: 'observacao', rotulo: 'Justificativa / observação', tipo: 'textarea', largo: true, ajuda: 'Obrigatória para ausência justificada. Só a coordenação da unidade, a Direção e a própria pessoa veem a justificativa.' },
+    ], { profissional_id: pid || '', tipo: 'ausencia', data_inicio: iso || hoje, data_fim: iso || hoje }, {
+      intro: '<p class="sub">O que a coordenação insere aqui já entra aprovado.</p>', botao: 'Inserir',
+      enviar: async (x) => {
+        const prof = Number(x.profissional_id);
+        if (['R', 'S', 'X'].includes(x.tipo)) {
+          await D.lancarEscala({ profissional_id: prof, turno: x.tipo === 'S' ? 'P' : x.tipo, data_inicio: x.data_inicio, data_fim: x.data_fim, local: x.local, observacao: x.observacao });
+          return true;
+        }
+        if (x.tipo === 'ausencia' && !x.observacao) throw new Error('Informe a justificativa da ausência');
+        const novo = await D.solicitarFerias({ profissional_id: prof, tipo: x.tipo, data_inicio: x.data_inicio, data_fim: x.data_fim, observacao: x.observacao });
+        try { await D.decidirFerias(novo.id, 'aprovada', 'Registrado pela coordenação no calendário'); }
+        catch (e) { aviso('Registrado como pedido: ' + e.message, true); }
+        return true;
+      } });
+    if (r) { aviso('Inserido no calendário'); navegar(); }
+  };
   if (!un) {
     // Visão geral: uma linha por unidade, cada dia mostra quantas pessoas estão fora
     const grupos = {};
@@ -474,6 +507,7 @@ async function telaCalendario(c) {
     ligarFiltros(c);
     $$('[data-mes]', c).forEach((b) => (b.onclick = () => setQs({ mes: b.dataset.mes })));
     $$('tr[data-un]', c).forEach((tr) => (tr.onclick = () => setQs({ unidade_id: tr.dataset.un })));
+    const b0 = $('[data-aus]', c); if (b0) b0.onclick = tentar(() => registrar());
     return;
   }
 
@@ -488,9 +522,9 @@ async function telaCalendario(c) {
   };
   c.innerHTML = `${topo}${kpis(eq)}
   <div class="cartao"><div class="topo" style="margin:0 0 8px"><h2 style="margin:0">${esc(unidadeId(un)?.sigla || '')} — quem está disponível</h2>
-    <div class="acoes">${gere ? '<button data-aus>+ Inserir</button>' : ''}${ehGlobal() ? '<button class="sec" data-geral>← Visão geral</button>' : ''}</div></div>
+    <div class="acoes">${ehGlobal() ? '<button class="sec" data-geral>← Visão geral</button>' : ''}</div></div>
     ${legenda}
-    <p class="sub">${gere ? 'Use <b>+ Inserir</b> ou clique num dia vazio para lançar férias, licença, ausência, recesso, sobreaviso ou missão. Clique numa letra para ver os detalhes.' : 'Passe o mouse ou clique numa letra para ver os detalhes.'}</p>
+    <p class="sub">${gere ? 'Use <b>+ Inserir</b> (no alto) ou clique num dia vazio para lançar férias, licença, ausência, recesso, sobreaviso ou missão. Clique numa letra para ver os detalhes.' : 'Passe o mouse ou clique numa letra para ver os detalhes.'}</p>
     <div class="disp-wrap"><table class="disp"><thead><tr><th class="nome">Profissional</th>${cabDias}<th class="tot" title="Dias fora no mês">Fora</th></tr></thead>
     <tbody>${eq.map((p) => `<tr><th class="nome"><b>${esc(p.nome)}</b><small>${esc(p.cargo || p.categoria || '')}</small></th>${dias.map((iso) => {
       const s = principal(p.id, iso), [l, , cl] = s ? DISP[s.k] || ['?', '', ''] : ['', '', ''];
@@ -502,31 +536,6 @@ async function telaCalendario(c) {
   $$('[data-mes]', c).forEach((b) => (b.onclick = () => setQs({ mes: b.dataset.mes })));
   const g = $('[data-geral]', c); if (g) g.onclick = () => setQs({ unidade_id: '' });
 
-  const TIPOS_INS = [['ferias', 'Férias'], ['licenca', 'Licença'], ['afastamento', 'Afastamento'], ['abono', 'Abono / folga'], ['ausencia', 'Ausência justificada'],
-    ['R', 'Recesso'], ['S', 'Sobreaviso'], ['X', 'Missão']];
-  const registrar = async (pid, iso) => {
-    const r = await formulario('Inserir no calendário', [
-      { nome: 'profissional_id', rotulo: 'Profissional', tipo: 'select', obrigatorio: true, vazio: !pid, opcoes: eq.map((p) => ({ value: p.id, label: p.nome })) },
-      { nome: 'tipo', rotulo: 'O que inserir', tipo: 'select', vazio: false, opcoes: TIPOS_INS.map(([value, label]) => ({ value, label })) },
-      { nome: 'data_inicio', rotulo: 'De', tipo: 'date', obrigatorio: true }, { nome: 'data_fim', rotulo: 'Até', tipo: 'date', obrigatorio: true },
-      { nome: 'local', rotulo: 'Local (para missão)' },
-      { nome: 'observacao', rotulo: 'Justificativa / observação', tipo: 'textarea', largo: true, ajuda: 'Obrigatória para ausência justificada. Só a coordenação da unidade, a Direção e a própria pessoa veem a justificativa.' },
-    ], { profissional_id: pid || '', tipo: 'ausencia', data_inicio: iso || hoje, data_fim: iso || hoje }, {
-      intro: '<p class="sub">O que a coordenação insere aqui já entra aprovado.</p>', botao: 'Inserir',
-      enviar: async (x) => {
-        const prof = Number(x.profissional_id);
-        if (['R', 'S', 'X'].includes(x.tipo)) {
-          await D.lancarEscala({ profissional_id: prof, turno: x.tipo === 'S' ? 'P' : x.tipo, data_inicio: x.data_inicio, data_fim: x.data_fim, local: x.local, observacao: x.observacao });
-          return true;
-        }
-        if (x.tipo === 'ausencia' && !x.observacao) throw new Error('Informe a justificativa da ausência');
-        const novo = await D.solicitarFerias({ profissional_id: prof, tipo: x.tipo, data_inicio: x.data_inicio, data_fim: x.data_fim, observacao: x.observacao });
-        try { await D.decidirFerias(novo.id, 'aprovada', 'Registrado pela coordenação no calendário'); }
-        catch (e) { aviso('Registrado como pedido: ' + e.message, true); }
-        return true;
-      } });
-    if (r) { aviso('Inserido no calendário'); navegar(); }
-  };
   const b = $('[data-aus]', c); if (b) b.onclick = tentar(() => registrar());
   $$('td[data-p]', c).forEach((td) => (td.onclick = tentar(async () => {
     const pid = Number(td.dataset.p), iso = td.dataset.d, l = (st[pid] || {})[iso];

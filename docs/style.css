@@ -974,3 +974,14 @@ body.escuro .eq-meta { background: #dbe6ff; }
 .uo-barra .seg[data-ir] { cursor: pointer; }
 .uo-barra .seg[data-ir]:hover { filter: brightness(1.15); }
 .rosca text { pointer-events: none; }
+/* Disponibilidade no padrão */
+.pd-cards.seis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .pd-cards.seis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.cartao.aa-at.estatico { cursor: default; }
+/* faixa: botões sempre à direita; as abas quebram de linha se faltar espaço */
+@media (min-width: 901px) {
+  .topo.faixa { flex-wrap: nowrap; }
+  .topo.faixa > div:first-child { flex: 1 0 auto; }
+  .topo.faixa > .acoes { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+  .abas.na-faixa { flex-wrap: nowrap; }
+}
