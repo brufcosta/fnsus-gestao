@@ -566,6 +566,55 @@ const D = {
   ultimoPanorama: async () => ok(await sb.from('panoramas').select('*').order('criado_em', { ascending: false }).limit(1))[0] || null,
   salvarPanorama: async (d) => ok(await sb.from('panoramas').insert(limpar(d, ['titulo', 'data', 'contextualizacao'])).select('id').single()),
 
+  // ----- operação em campo -----
+  // null = as tabelas ainda não existem (falta a atualização 09)
+  async operacoes() {
+    const r = await sb.from('operacoes').select('*').order('data_inicio', { ascending: false });
+    if (r.error && /schema cache|does not exist/i.test(r.error.message)) return null;
+    return ok(r);
+  },
+  async operacao(id) {
+    const fichas = async () => {
+      const tudo = [];
+      for (let i = 0; ; i += 1000) {
+        const p = ok(await sb.from('op_fichas').select('*').eq('operacao_id', id).order('registro').range(i, i + 999));
+        tudo.push(...p);
+        if (p.length < 1000) return tudo;
+      }
+    };
+    const [op, f, decisoes, registros] = await Promise.all([
+      sb.from('operacoes').select('*').eq('id', id).single(), fichas(),
+      sb.from('op_decisoes').select('chave, decisao, criado_em, usuario:perfis(nome)').eq('operacao_id', id),
+      sb.from('op_registros').select('*, usuario:perfis(nome)').eq('operacao_id', id)]);
+    return { op: ok(op), fichas: f, decisoes: ok(decisoes), registros: ok(registros) };
+  },
+  opEditar: async (id, d) => ok(await sb.from('operacoes').update(limpar(d, ['nome', 'tipologia', 'local', 'data_inicio', 'data_fim', 'api_ativa'])).eq('id', id)),
+  opSincronizar: async (id, fichas, forcar) => ok(await sb.rpc('op_sincronizar', { p_op: id, p_fichas: fichas, p_origem: 'csv', p_forcar: !!forcar })),
+  async opLerRedcap(id, forcar) {
+    const r = await sb.functions.invoke('ler-redcap', { body: { operacao: id, forcar: !!forcar } });
+    if (!r.error) return r.data;
+    let m = '';
+    try { m = (await r.error.context.json()).erro; } catch (_) { /* sem detalhe */ }
+    throw new ErroApi(m || 'Não foi possível ler o REDCap agora. O painel continua com a última leitura.');
+  },
+  opDecidir: async (id, chave, decisao, descricao) => ok(await sb.from('op_decisoes').insert({ operacao_id: id, chave, decisao, descricao })),
+  opDesfazer: async (id, chave) => ok(await sb.from('op_decisoes').delete().eq('operacao_id', id).eq('chave', chave)),
+  // se outra pessoa salvou o mesmo dia nesse meio tempo, não sobrescreve
+  async opSalvarRegistro(id, data, r) {
+    const x = limpar(r, ['efetivo', 'entradas', 'saidas', 'previstas', 'textos', 'concluido']);
+    const conflito = new ErroApi('Outra pessoa salvou este dia enquanto você preenchia. Copie o que escreveu, recarregue a página e junte as informações.');
+    if (!r.atualizado_em) {
+      const q = await sb.from('op_registros').insert({ ...x, operacao_id: id, data });
+      if (q.error && /duplicate key/i.test(q.error.message)) throw conflito;
+      return ok(q);
+    }
+    const q = ok(await sb.from('op_registros').update(x).eq('operacao_id', id).eq('data', data).eq('atualizado_em', r.atualizado_em).select('data'));
+    if (!q.length) throw conflito;
+  },
+  opAcessos: async (id) => ok(await sb.from('op_acessos').select('usuario_id').eq('operacao_id', id).order('criado_em')),
+  opDarAcesso: async (id, usuario) => ok(await sb.from('op_acessos').insert({ operacao_id: id, usuario_id: usuario })),
+  opTirarAcesso: async (id, usuario) => ok(await sb.from('op_acessos').delete().eq('operacao_id', id).eq('usuario_id', usuario)),
+
   // ----- auditoria -----
   auditoria: async () => ok(await sb.from('v_auditoria').select('*').order('id', { ascending: false }).limit(300)),
 };

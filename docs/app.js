@@ -258,9 +258,13 @@ const ADMIN_ABAS = () => [
   ...(S.me.perfil === 'admin' ? [['#/unidades', 'Núcleos, bases e feriados']] : []),
   ...(ehGlobal() ? [['#/importar', 'Importar planilhas'], ['#/auditoria', 'Auditoria']] : []),
 ];
+// Operação em campo: aparece para quem tem acesso a alguma operação (o administrador vê sempre)
+const temOperacao = () => S.me.perfil === 'admin' || (S.operacoes || []).length > 0;
 const SECOES = () => [
   ['#/painel', [['#/painel', 'Visão geral'], ...(ehGestor() ? [['#/relatorio', 'Gerar relatório']] : [])]],
   ['#/eventos', [['#/eventos', 'Eventos'], ...(podeMissoes() ? [['#/eventos/criterios', 'Fontes e critérios']] : [])]],
+  ...(temOperacao() ? [['#/operacao', [['#/operacao', 'Atendimentos'], ['#/operacao/qualidade', 'Qualidade dos dados'], ['#/operacao/equipe', 'Equipe em campo'], ['#/operacao/registro', 'Registro do dia'],
+    ['#/operacao/relatorio', 'Relatório'], ...(S.me.perfil === 'admin' ? [['#/operacao/conexao', 'Conexão REDCap']] : [])]]] : []),
   ['#/agenda', [['#/agenda', 'Agenda FN-SUS']]],
   ['#/pautas', [['#/pautas', 'Pautas da Diretoria']]],
   ['#/tarefas', [['#/tarefas', 'Visão gerencial'], ['#/tarefas/atividades', 'Atividades'], ['#/tarefas/rotinas', 'Rotina']]],
@@ -284,6 +288,7 @@ const MENU = () => [
   ['Panorama'],
   ['#/painel', 'Visão geral', 'painel'],
   ['#/eventos', 'Eventos e alertas', 'mapa'],
+  ...(temOperacao() ? [['#/operacao', 'Operação em campo', 'sobreaviso']] : []),
   ['#/agenda', 'Agenda FN-SUS', 'agenda'],
   ['Planejamento'],
   ['#/pautas', 'Pautas da Diretoria', 'pautas'],
@@ -337,6 +342,8 @@ const ROTAS = [
   [/^#\/eventos$/, telaEventos],
   [/^#\/eventos\/criterios$/, telaCriterios],
   [/^#\/eventos\/(\d+)$/, telaEvento],
+  [/^#\/operacao$/, (c) => telaOperacao(c)],
+  [/^#\/operacao\/(qualidade|equipe|registro|relatorio|conexao)$/, telaOperacao],
   [/^#\/bases$/, telaBases],
   [/^#\/bases\/(\d+)$/, telaBase],
   [/^#\/nucleos\/(\d+)$/, telaNucleo],
@@ -451,6 +458,7 @@ async function iniciar() {
   marcouAtividade = 0; registrarAtividade();
   if (S.me.trocar_senha) return telaTrocaSenha(true);
   S.unidades = await D.unidades();
+  S.operacoes = await D.operacoes().catch(() => []);
   S.turnos = D.turnos;
   S.usuarios = null;
   S.equipe = null;
