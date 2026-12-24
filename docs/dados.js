@@ -41,7 +41,7 @@ const limpar = (obj, campos) => {
 const hojeLocal = () => new Date().toLocaleDateString('sv-SE');
 const termoBusca = (s) => String(s).replace(/[,()*%\\]/g, ' ').trim();
 
-const CAMPOS_PROF = ['nome', 'cpf', 'matricula', 'data_nascimento', 'sexo', 'email', 'telefone', 'endereco',
+const CAMPOS_PROF = ['nome', 'matricula', 'data_nascimento', 'sexo', 'email', 'telefone', 'endereco',
   'contato_emergencia', 'categoria', 'cargo', 'registro_conselho', 'vinculo', 'carga_horaria', 'data_admissao',
   'unidade_id', 'situacao', 'observacoes', 'nucleo', 'chefia_imediata', 'formato_trabalho', 'local_trabalho'];
 const CAMPOS_AGENDA = ['status', 'tipo', 'titulo', 'periodo', 'data_inicio', 'data_fim', 'local', 'unidade_resp', 'responsavel',
@@ -268,7 +268,7 @@ const D = {
     if (f.situacao) q = q.eq('situacao', f.situacao);
     if (f.busca && termoBusca(f.busca)) {
       const b = termoBusca(f.busca);
-      q = q.or(`nome.ilike.*${b}*,cpf.ilike.*${b}*,matricula.ilike.*${b}*,cargo.ilike.*${b}*,vinculo.ilike.*${b}*,nucleo.ilike.*${b}*`);
+      q = q.or(`nome.ilike.*${b}*,matricula.ilike.*${b}*,cargo.ilike.*${b}*,vinculo.ilike.*${b}*,nucleo.ilike.*${b}*`);
     }
     if (f.vinculo) q = q.eq('vinculo', f.vinculo);
     return ok(await q);
@@ -300,6 +300,8 @@ const D = {
 
   // ----- quadro proposto, feriados e parâmetros -----
   quadro: async () => ok(await sb.from('quadro_proposto').select('*')),
+  // só nome, dia e mês (sem o ano de nascimento)
+  aniversarios: async () => ok(await sb.from('v_aniversarios').select('id,nome,unidade_id,unidade_sigla,dia,mes')),
   salvarQuadro: async (linhas) => ok(await sb.from('quadro_proposto').upsert(linhas, { onConflict: 'nucleo' })),
   feriados: async () => ok(await sb.from('feriados').select('*').order('data', { ascending: false })),
   salvarFeriado: async (d) => ok(await sb.from('feriados').upsert(limpar(d, ['data', 'descricao']), { onConflict: 'data' })),

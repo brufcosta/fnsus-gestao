@@ -128,7 +128,7 @@ async function planoRH(wb, ctx, arquivo) {
   if (h < 0) throw new Error('Não encontrei a coluna "NOME DO PROFISSIONAL" na aba ' + aba);
   const col = colunas(L[h]);
   const C = {
-    nome: col('nome do profissional'), cpf: col('cpf'), tel: col('contato telefonico', 'telefone'), email: col('e-mail', 'email'),
+    nome: col('nome do profissional'), nasc: col('data de nascimento', 'nascimento'), tel: col('contato telefonico', 'telefone'), email: col('e-mail', 'email'),
     adm: col('data de admissao'), vinc: col('vinculo'), nuc: col('nucleo / eixo', 'nucleo'), chefia: col('chefia imediata'),
     base: col('base regional'), func: col('funcao desempenhada', 'funcao'), carga: col('carga horaria'), sit: col('situacao funcional'),
     formato: col('formato de trabalho'), local: col('local de trabalho'),
@@ -150,25 +150,21 @@ async function planoRH(wb, ctx, arquivo) {
     const un = (baseT && ctx.acharUnidade(baseT)) || ctx.acharUnidade(nucleoT);
     if (!un) { avisos.push(`Linha ${i + 1} (${nome}): não encontrei a unidade "${baseT || nucleoT || 'vazia'}" — linha ignorada`); continue; }
     const p = {
-      nome, cpf: txt(g(r, 'cpf')) || null, telefone: txt(g(r, 'tel')) || null, email: txt(g(r, 'email')).toLowerCase() || null,
+      nome, data_nascimento: dataISO(g(r, 'nasc')), telefone: txt(g(r, 'tel')) || null, email: txt(g(r, 'email')).toLowerCase() || null,
       data_admissao: dataISO(g(r, 'adm')), vinculo: txt(g(r, 'vinc')) || null, nucleo, chefia_imediata: txt(g(r, 'chefia')) || null,
       cargo: txt(g(r, 'func')) || null, carga_horaria: parseInt(txt(g(r, 'carga')), 10) || null, situacao,
       formato_trabalho: txt(g(r, 'formato')) || null, local_trabalho: txt(g(r, 'local')) || null, unidade_id: un.id,
     };
     linhas.push(p);
   }
-  // casa com o que já existe (CPF, depois nome)
-  const dig = (s) => String(s || '').replace(/\D/g, '');
+  // casa com o que já existe pelo nome (o CPF não é guardado: LGPD)
   const usados = new Set();
-  const cpfsArq = {};
   linhas.forEach((p) => {
-    if (p.cpf) { if (cpfsArq[dig(p.cpf)]) avisos.push(`CPF repetido na planilha: ${p.nome} e ${cpfsArq[dig(p.cpf)]}`); cpfsArq[dig(p.cpf)] = p.nome; }
     let ex = null;
     if (p.situacao === 'vaga') {
       ex = ctx.profissionais.find((x) => !usados.has(x.id) && x.situacao === 'vaga' && x.unidade_id === p.unidade_id && (x.cargo || '') === (p.cargo || ''));
     } else {
-      ex = (p.cpf && ctx.profissionais.find((x) => dig(x.cpf) === dig(p.cpf)))
-        || ctx.profissionais.find((x) => !usados.has(x.id) && x.situacao !== 'vaga' && N(x.nome) === N(p.nome));
+      ex = ctx.profissionais.find((x) => !usados.has(x.id) && x.situacao !== 'vaga' && N(x.nome) === N(p.nome));
     }
     if (ex) { p._id = ex.id; usados.add(ex.id); }
   });

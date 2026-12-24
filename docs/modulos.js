@@ -134,7 +134,7 @@ function equipeHTML(eq, unidade) {
   const funcoes = Object.entries(porFuncao).sort((a, b) => b[1] - a[1]);
   return `<div class="eq-resumo"><div><b>${ativos.length}</b><span>em atividade</span></div><div><b>${afast.length}</b><span>afastado(s)</span></div><div><b>${vagas.length}</b><span>vaga(s) em aberto</span></div></div>
     ${funcoes.length ? `<p class="sub" style="margin:10px 0 0">${funcoes.map(([f, n]) => `${n} ${esc(f)}`).join(' · ')}</p>` : ''}
-    ${S.me.perfil !== 'profissional' && unidade ? `<p style="margin:10px 0 0"><a href="#/rh?unidade_id=${unidade}">Ver a equipe no cadastro ›</a> · <a href="#/calendario">Disponibilidade ›</a></p>` : ''}`;
+    ${S.me.perfil !== 'profissional' && unidade ? `<p style="margin:10px 0 0"><a href="#/rh/cadastro?unidade_id=${unidade}">Ver a equipe no cadastro ›</a> · <a href="#/calendario">Disponibilidade ›</a></p>` : ''}`;
 }
 
 // ---------------------------------------------------------------------

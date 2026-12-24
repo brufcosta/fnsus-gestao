@@ -265,7 +265,7 @@ const SECOES = () => [
   ['#/pautas', [['#/pautas', 'Pautas da Diretoria']]],
   ['#/tarefas', [['#/tarefas', 'Ações e atividades']]],
   ['#/instrumentos', [['#/instrumentos', 'Contratos, compras e TED']]],
-  ['#/rh', S.me.perfil === 'profissional' ? [['#/rh', 'Meus dados']] : [['#/rh', 'Cadastro da equipe'], ...(ehGestor() ? [['#/pessoas', 'Visão gerencial']] : [])]],
+  ['#/rh', S.me.perfil === 'profissional' ? [['#/rh', 'Meus dados']] : [['#/rh', 'Visão gerencial'], ['#/rh/cadastro', 'Cadastro da equipe']]],
   ['#/calendario', [['#/calendario', 'Quem está disponível'], ['#/escalas', 'Escala diária / recesso'], ['#/sobreaviso', 'Sobreaviso'], ['#/ferias', 'Férias e afastamentos']]],
   ['#/bases', [['#/bases', 'Bases Regionais'], ...NUCLEOS_MENU.map((sg) => unidadePorSigla(sg)).filter(Boolean).map((u) => [`#/nucleos/${u.id}`, u.sigla])]],
   ...(ADMIN_ABAS().length ? [[ADMIN_ABAS()[0][0], ADMIN_ABAS()]] : []),
@@ -273,6 +273,7 @@ const SECOES = () => [
 // Seção e aba da rota atual (a aba de prefixo mais longo vence: #/eventos/criterios antes de #/eventos)
 function secaoDe(h) {
   let melhor = null;
+  if (/^#\/rh\/\d+$/.test(h)) h = '#/rh/cadastro'; // a ficha fica na aba do cadastro
   for (const [menu, abas] of SECOES()) for (const [hr] of abas) {
     if ((h === hr || h.startsWith(hr + '/')) && (!melhor || hr.length > melhor.aba.length)) melhor = { menu, abas, aba: hr };
   }
@@ -318,12 +319,13 @@ const ROTAS = [
   [/^#\/escalas$/, telaEscalas],
   [/^#\/ferias$/, telaFerias],
   [/^#\/rh$/, telaRH],
+  [/^#\/rh\/cadastro$/, telaCadastroEquipe],
   [/^#\/rh\/(\d+)$/, telaProfissional],
   [/^#\/usuarios$/, telaUsuarios],
   [/^#\/unidades$/, telaUnidades],
   [/^#\/auditoria$/, telaAuditoria],
   [/^#\/alertas$/, () => { location.hash = '#/bases'; }],
-  [/^#\/pessoas$/, telaGestaoPessoas],
+  [/^#\/pessoas$/, () => { location.replace('#/rh'); }],
   [/^#\/sobreaviso$/, telaSobreaviso],
   [/^#\/agenda$/, telaAgendaMes],
   [/^#\/agenda\/lista$/, () => { location.replace('#/agenda'); }],
@@ -573,7 +575,7 @@ async function telaPainel(c) {
   add(semFocal, 'pauta sem ponto focal', 'pautas sem ponto focal', '#/pautas?alerta=sem_focal', 'serio', 'pessoa');
   if (ehGestor()) add(d.ferias_pendentes, 'pedido de férias aguardando análise', 'pedidos de férias aguardando análise', '#/ferias?status=solicitada', 'leve', 'cal');
   add(paradas.length, `ação sem atualização há mais de ${DIAS_PARADA} dias`, `ações sem atualização há mais de ${DIAS_PARADA} dias`, '#/tarefas', 'leve', 'relogio');
-  add(pendRH, 'cadastro da equipe com pendência', 'cadastros da equipe com pendência', '#/rh?conferir=1', 'info', 'pessoa');
+  add(pendRH, 'cadastro da equipe com pendência', 'cadastros da equipe com pendência', '#/rh/cadastro?conferir=1', 'info', 'pessoa');
   const NIVEL = { critico: 'Crítico', serio: 'Importante', leve: 'Atenção', info: 'Conferir' };
 
   const card = (href, n, t, cor, sub) => `<a class="cartao aa-at" href="${href}" style="--c:${cor}"><b>${n}</b><span>${t}</span>${sub ? `<small>${sub}</small>` : ''}</a>`;
@@ -595,7 +597,7 @@ async function telaPainel(c) {
   <div class="pd-cards">
     ${card('#/tarefas', abertas.length, 'ações em aberto', '#1a56b8', `${vencidas.length} ${vencidas.length === 1 ? 'vencida' : 'vencidas'} · ${prioritarias.length} ${prioritarias.length === 1 ? 'prioritária' : 'prioritárias'}`)}
     ${card('#/pautas', pautas.length, 'pautas da Diretoria', '#2f80e2', semFocal ? `${semFocal} sem ponto focal` : 'todas com ponto focal')}
-    ${card('#/rh', d.profissionais_ativos, 'pessoas na equipe', '#00a383', `${dias[0].valor} presentes hoje · ${d.de_ferias_hoje} de férias${totProp > totAtual ? ` · déficit de ${totProp - totAtual}` : ''}`)}
+    ${card('#/rh', d.profissionais_ativos, 'no quadro atual', '#00a383', `${dias[0].valor} presentes hoje · ${d.de_ferias_hoje} de férias${totProp > totAtual ? ` · déficit de ${totProp - totAtual}` : ''}`)}
     ${q1 ? card('#/sobreaviso', `${q1.cheias}/${q1.total}`, 'vagas de sobreaviso', q1.abertas ? '#c27a1a' : '#00a383', `quinzena ${esc(q1.p.codigo)} · ${dataBR(q1.p.inicio).slice(0, 5)} a ${dataBR(q1.p.fim).slice(0, 5)}`)
       : card('#/sobreaviso', 0, 'quinzenas de sobreaviso', '#8a96a8', 'nenhuma cadastrada')}
   </div>
@@ -990,7 +992,7 @@ async function telaFerias(c) {
 // ---------- RH ----------
 const CAMPOS_PROF = () => [
   { nome: 'nome', rotulo: 'Nome do profissional', obrigatorio: true, largo: true, ajuda: 'Para vaga em aberto, escreva "VAGA EM ABERTO" e escolha a situação "Vaga em aberto"' },
-  { nome: 'cpf', rotulo: 'CPF' }, { nome: 'telefone', rotulo: 'Contato telefônico' },
+  { nome: 'telefone', rotulo: 'Contato telefônico' },
   { nome: 'email', rotulo: 'E-mail', tipo: 'email' }, { nome: 'data_admissao', rotulo: 'Data de admissão', tipo: 'date' },
   { nome: 'vinculo', rotulo: 'Vínculo', tipo: 'select', opcoes: optsLista(LISTAS.vinculo) },
   { nome: 'nucleo', rotulo: 'Núcleo / eixo', tipo: 'select', opcoes: optsLista(LISTAS.nucleo) },
@@ -1008,46 +1010,165 @@ const CAMPOS_PROF = () => [
   { nome: 'contato_emergencia', rotulo: 'Contato de emergência', largo: true },
   { nome: 'observacoes', rotulo: 'Observações', tipo: 'textarea', largo: true },
 ];
+// ---------- Equipe: cadastro e visão gerencial numa tela só ----------
+// sigla do núcleo pelo nome cadastrado nas unidades ("Núcleo de Missões e Operações" → "NMO")
+const siglaNucleo = (n) => { if (!n) return ''; const u = S.unidades.find((x) => norm(x.nome) === norm(n)); return u?.sigla || nomeNucleo(n); };
+// "PRESENCIAL" → "Presencial"; "BRASÍLIA/DF" → "Brasília/DF" (siglas de UF ficam)
+const capTexto = (t) => String(t || '').split('/').map((x, i, l) => (i > 0 && i === l.length - 1 && x.length <= 3) || x !== x.toUpperCase() ? x
+  : x.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(Da|De|Do|Das|Dos|E)\b/g, (w) => w.toLowerCase())).join('/');
+async function editarQuadro(nucleos, qp) {
+  const campos = nucleos.flatMap((n, i) => [
+    { nome: 'p' + i, rotulo: `${n} — proposta`, tipo: 'number', extra: 'min="0"' },
+    { nome: 'a' + i, rotulo: 'Aguardando autorização', tipo: 'number', extra: 'min="0"' }]);
+  const val = {};
+  nucleos.forEach((n, i) => { val['p' + i] = qp[n]?.proposta ?? ''; val['a' + i] = qp[n]?.aguardando ?? ''; });
+  const r = await formulario('Quadro proposto por núcleo', campos, val, {
+    enviar: (d) => D.salvarQuadro(nucleos.map((n, i) => ({ nucleo: n, proposta: d['p' + i] || 0, aguardando: d['a' + i] || 0 }))
+      .filter((x, i) => x.proposta || x.aguardando || qp[nucleos[i]])).then(() => true),
+  });
+  if (r) { aviso('Quadro atualizado'); navegar(); }
+}
+// ---------- Equipe ----------
+const nucDe = (p) => (p.unidade_tipo === 'base_regional' ? 'Bases Regionais' : p.nucleo || '(sem núcleo)');
+const noQuadro = (p) => p.situacao === 'ativo' || p.situacao === 'afastado';
+const topoEquipe = (botoes) => `<div class="topo"><div><h1>Equipe</h1><p class="sub">Profissionais da Diretoria da FN-SUS</p></div>${botoes ? `<div class="acoes">${botoes}</div>` : ''}</div>`;
+const barraUnidade = (un, extra = '') => `<div class="cartao aa-barra-filtros">${ehGlobal() ? `<select data-filtro="unidade_id" aria-label="Unidade"><option value="">Todas as unidades</option>${
+  optUnidades().map((o) => `<option value="${o.value}" ${un === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}${extra}</div>`;
+const linhaBarra = (href, rotulo, titulo, n, max, cor, extra = '') => `<a class="uo-linha" href="${href}"><span class="uo-nome" title="${esc(titulo)}">${esc(rotulo)}</span>
+  <div class="uo-trilho eq-trilho"><div class="uo-barra" style="width:${(n / max) * 100}%"><span class="seg" style="width:100%;background:${cor}"></span></div>${extra}</div>`;
+
+// Aba 1: visão gerencial (panorama em gráficos)
+// formato × local de trabalho: uma barra por local, colorida por formato
+function graficoFormatoLocal(atuais) {
+  const FCOR = { Presencial: '#1a56b8', Externo: '#00a383' }, FOUT = ['#e3a33b', '#8a96a8'];
+  const fmt = (p) => capTexto(p.formato_trabalho) || '(não informado)', loc = (p) => capTexto(p.local_trabalho) || '(não informado)';
+  const formatos = contar(atuais, fmt).map(([k]) => k);
+  const corF = (k, i) => FCOR[k] || FOUT[i % FOUT.length];
+  const linha = (rot, n, max, segs) => `<div class="uo-linha"><span class="uo-nome" title="${esc(rot)}">${esc(rot)}</span>
+    <div class="uo-trilho"><div class="uo-barra" style="width:${(n / max) * 100}%">${segs.filter((x) => x.n).map((x) => `<span class="seg" style="width:${(x.n / n) * 100}%;background:${x.cor}" data-tip="${esc(x.tip)}"></span>`).join('')}</div></div>
+    <span class="uo-total"><b>${n}</b></span></div>`;
+  const leg = (itens) => `<p class="sub eq-leg-l">${itens.map(([t, cor]) => `<span><i class="leg-q" style="background:${cor}"></i> ${esc(t)}</span>`).join('')}</p>`;
+  const locais = contar(atuais, loc), max = Math.max(1, ...locais.map(([, n]) => n));
+  return leg(formatos.map((f, i) => [`${f} ${atuais.filter((p) => fmt(p) === f).length}`, corF(f, i)]))
+    + locais.slice(0, 8).map(([l, n]) => linha(l, n, max, formatos.map((f, i) => { const k = atuais.filter((p) => loc(p) === l && fmt(p) === f).length;
+      return { n: k, cor: corF(f, i), tip: `${l} · ${f}: ${k}` }; }))).join('')
+    + (locais.length > 8 ? `<p class="sub" style="margin:6px 0 0">+ ${locais.length - 8} outros locais</p>` : '');
+}
 async function telaRH(c) {
   if (S.me.perfil === 'profissional') {
     if (!S.me.profissional_id) { c.innerHTML = '<div class="cartao">Seu usuário ainda não está vinculado a um cadastro funcional. Procure a coordenação da sua unidade.</div>'; return; }
     return telaProfissional(c, S.me.profissional_id);
   }
   const q = qs();
-  let lista = await D.profissionais(filtros());
-  if (q.get('conferir')) lista = lista.filter((p) => conferencia(p).length);
-  const ativos = lista.filter((p) => p.situacao !== 'vaga' && p.situacao !== 'desligado').length;
-  c.innerHTML = `<div class="topo"><div><h1>Recursos humanos</h1><p class="sub">${ativos} profissional(is) · ${lista.filter((p) => p.situacao === 'vaga').length} vaga(s) em aberto</p></div>
-    <div class="acoes"><button data-novo>+ Novo profissional</button><button class="sec" data-csv>Exportar CSV</button></div></div>
-  <div class="filtros">${filtroUnidadeHTML(q.get('unidade_id'))}
-    <div class="campo"><label>Situação</label><select data-filtro="situacao"><option value="">Todas</option>${opts(ROTULOS.situacao).map((o) => `<option value="${o.value}" ${q.get('situacao') === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}</select></div>
-    <div class="campo"><label>Vínculo</label><select data-filtro="vinculo"><option value="">Todos</option>${LISTAS.vinculo.map((v) => `<option ${q.get('vinculo') === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
-    <div class="campo"><label>Buscar</label><input data-filtro="busca" value="${esc(q.get('busca') || '')}" placeholder="Nome, CPF, função, núcleo"></div>
-    <div class="check"><label><input type="checkbox" data-filtro="conferir" ${q.get('conferir') ? 'checked' : ''}> Só cadastros com pendência</label></div></div>
-  <div class="tabela-wrap"><table><thead><tr><th>Nome</th><th>Lotação</th><th>Função</th><th>Vínculo</th><th>Formato / local</th><th>Tempo de casa</th><th>Situação</th><th>Conferência</th></tr></thead>
-  <tbody>${lista.map((p) => { const cf = conferencia(p); return `<tr class="clicavel" data-id="${p.id}"><td><b>${esc(p.nome)}</b><div class="sub" style="margin:0">${esc(p.nucleo || '')}</div></td>
-    <td>${esc(p.unidade_sigla || p.unidade_nome || '')}</td><td>${esc(p.cargo || '')}</td><td>${esc(p.vinculo || '—')}</td>
-    <td>${esc(p.formato_trabalho || '')}<div class="sub" style="margin:0">${esc(p.local_trabalho || '')}</div></td><td>${esc(tempoCasa(p.data_admissao))}</td>
-    <td>${etq(p.situacao, ROTULOS.situacao[p.situacao] || p.situacao)} ${p.de_ferias_hoje ? etq('afastado', 'De férias') : ''}</td>
-    <td>${cf.length ? `<span class="etq alta" title="${esc(cf.join('; '))}">${cf.length} pendência(s)</span>` : '<span class="ok">OK</span>'}</td></tr>`; }).join('')
-    || '<tr><td colspan="8" class="vazio">Nenhum profissional cadastrado.</td></tr>'}</tbody></table></div>`;
+  const un = ehGlobal() ? q.get('unidade_id') || '' : '';
+  const [todos, quadro] = await Promise.all([D.profissionais({ unidade_id: un }), D.quadro().catch(() => [])]);
+  const atuais = todos.filter(noQuadro), vagas = todos.filter((p) => p.situacao === 'vaga');
+  const pend = todos.filter((p) => conferencia(p).length).length;
+  const cad = (o = {}) => '#/rh/cadastro?' + new URLSearchParams({ ...(un ? { unidade_id: un } : {}), ...o });
+  // quadro comparativo do Gabinete: atual × proposta
+  const gab = atuais.filter((p) => p.unidade_tipo !== 'base_regional');
+  const qp = Object.fromEntries(quadro.map((x) => [x.nucleo, x]));
+  const nucleos = [...new Set([...LISTAS.nucleo, ...quadro.map((x) => x.nucleo), ...gab.map((p) => p.nucleo).filter(Boolean)])];
+  const comProp = ehGlobal() && !un;
+  const linQ = [...new Set([...(comProp ? nucleos : []), ...gab.map(nucDe)])].map((n) => {
+    const atual = gab.filter((p) => nucDe(p) === n).length, prop = comProp ? qp[n]?.proposta ?? null : null, ag = comProp ? qp[n]?.aguardando || 0 : 0;
+    return { n, atual, prop, ag, def: prop == null ? null : Math.max(0, prop - atual - ag), vari: prop == null ? null : prop - atual };
+  }).filter((l) => l.atual || l.prop);
+  const tot = linQ.reduce((a, l) => ({ atual: a.atual + l.atual, prop: a.prop + (l.prop || 0), ag: a.ag + l.ag, def: a.def + (l.def || 0) }), { atual: 0, prop: 0, ag: 0, def: 0 });
+  const tabQ = linQ.length ? `<div class="cartao"><div class="eq-cab"><h2>Quadro comparativo — situação atual × proposta</h2>${comProp ? '<button class="sec peq" data-quadro>Editar proposta</button>' : ''}</div>
+    <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>Eixo / núcleo</th><th>Atual</th>${comProp ? '<th>Proposta</th><th>Aguardando autorização GAB/SAES</th><th>Déficit de profissionais</th><th>Variação (proposta − atual)</th>' : ''}</tr></thead>
+    <tbody>${linQ.map((l) => `<tr class="clicavel" data-ir="${esc(cad({ nucleo: l.n }))}"><td>${esc(l.n)}</td><td>${l.atual}</td>${comProp ? `<td>${l.prop ?? '—'}</td><td>${l.ag}</td>
+      <td>${l.def ? etq('alta', l.def) : l.def ?? '—'}</td><td>${l.vari ?? '—'}</td>` : ''}</tr>`).join('')}
+    <tr><td><b>TOTAL</b></td><td><b>${tot.atual}</b></td>${comProp ? `<td><b>${tot.prop}</b></td><td><b>${tot.ag}</b></td><td><b>${tot.def}</b></td><td><b>${tot.prop - tot.atual}</b></td>` : ''}</tr></tbody></table></div>
+    <p class="sub" style="margin:10px 0 0">"Atual" é contado automaticamente a partir do cadastro do Gabinete (sem Bases Regionais, vagas em aberto e desligados). Clique numa linha para ver os profissionais.</p></div>` : '';
+  // bases regionais × situação funcional
+  const bases = S.unidades.filter((u) => u.tipo === 'base_regional').map((u) => ({ u, n: atuais.filter((p) => p.unidade_id === u.id).length, vg: vagas.filter((p) => p.unidade_id === u.id).length }))
+    .filter((b) => b.n || b.vg);
+  const soma = (f) => bases.reduce((a, b) => a + f(b), 0);
+  const tabB = bases.length ? `<div class="cartao"><h2>Quadro por base regional × situação funcional</h2>
+    <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>Base regional</th><th>Quadro atual</th><th>Vaga em aberto</th><th>Total</th></tr></thead>
+    <tbody>${bases.map((b) => `<tr class="clicavel" data-ir="#/rh/cadastro?unidade_id=${b.u.id}"><td>${esc(b.u.nome)} <span class="sub">${esc(b.u.cidade || '')}</span></td><td>${b.n}</td>
+      <td>${b.vg ? etq('alta', b.vg) : 0}</td><td>${b.n + b.vg}</td></tr>`).join('')}
+    <tr><td><b>TOTAL</b></td><td><b>${soma((b) => b.n)}</b></td><td><b>${soma((b) => b.vg)}</b></td><td><b>${soma((b) => b.n + b.vg)}</b></td></tr></tbody></table></div></div>` : '';
+  // por vínculo (barras) e formato de trabalho (rosca)
+  const vincs = contar(atuais, (p) => p.vinculo), maxV = Math.max(1, ...vincs.map(([, n]) => n));
+  const barrasV = vincs.map(([v, n]) => linhaBarra(cad({ vinculo: v }), v, v, n, maxV, '#1a56b8').replace('<div class="uo-trilho', `<div data-tip="${esc(v)}: ${n} (${pct(n, atuais.length)})" class="uo-trilho`)
+    + `<span class="uo-total"><b>${n}</b></span></a>`).join('');
+  const FORM_COR = ['#1a56b8', '#00a383', '#e3a33b', '#8a96a8'];
+  const formatos = contar(atuais, (p) => capTexto(p.formato_trabalho)).map(([k, n], i) => ({ k, rotulo: k, valor: n, cor: FORM_COR[i % FORM_COR.length] }));
+  const fl = graficoFormatoLocal(atuais);
+  const graf = atuais.length ? `<div class="pd-painel">
+    <div class="cartao aa-pessoas"><h2>Por vínculo</h2><p class="sub">Clique para ver os profissionais.</p>${barrasV}</div>
+    <div class="cartao aa-pessoas"><h2>Formato e local de trabalho</h2>${fl}</div>
+  </div>` : '';
+  const extra = [vagas.length && [cad({ situacao: 'vaga' }), vagas.length, vagas.length === 1 ? 'vaga em aberto' : 'vagas em aberto'],
+    pend && [cad({ conferir: '1' }), pend, pend === 1 ? 'cadastro com pendência' : 'cadastros com pendência']].filter(Boolean);
+  c.innerHTML = `${topoEquipe('')}
+  ${ehGlobal() ? barraUnidade(un) : ''}
+  <div class="cartao pd-total eq-total" style="--c:#1a56b8"><b>${atuais.length}</b><span>no quadro atual</span>
+    ${extra.length ? `<div class="eq-extra">${extra.map(([h, n, t]) => `<a href="${h}"><b>${n}</b> ${t}</a>`).join('')}</div>` : ''}</div>
+  ${graf}${tabQ}${tabB}
+  ${!atuais.length && !vagas.length ? '<div class="cartao vazio">Nenhum profissional cadastrado.</div>' : ''}`;
   ligarFiltros(c);
+  G.ligarDicas(c);
+  $$('[data-ir]', c).forEach((tr) => (tr.onclick = () => (location.hash = tr.dataset.ir)));
+  const bq = $('[data-quadro]', c);
+  if (bq) bq.onclick = tentar(() => editarQuadro(nucleos, qp));
+}
+
+// Aba 2: cadastro da equipe (a tabela com todos)
+async function telaCadastroEquipe(c) {
+  const q = qs();
+  const un = ehGlobal() ? q.get('unidade_id') || '' : '';
+  const todos = await D.profissionais({ unidade_id: un });
+  const bu = norm(q.get('busca'));
+  const fSit = q.get('situacao') || '', fNuc = q.get('nucleo') || '', fVin = q.get('vinculo') || '', fConf = q.get('conferir');
+  const SIT = [['', 'Quadro atual', noQuadro], ['ativo', 'Ativos', (p) => p.situacao === 'ativo'], ['afastado', 'Afastados', (p) => p.situacao === 'afastado'], ['vaga', 'Vagas em aberto', (p) => p.situacao === 'vaga'],
+    ['desligado', 'Desligados', (p) => p.situacao === 'desligado'], ['todos', 'Todos os registros', () => true]];
+  const fs = (SIT.find(([k]) => k === fSit) || SIT[0])[2];
+  const lista = todos.filter((p) => fs(p) && (!fNuc || nucDe(p) === fNuc) && (!fVin || (p.vinculo || '(não informado)') === fVin) && (!fConf || conferencia(p).length)
+    && (!bu || norm([p.nome, p.cargo, p.nucleo, p.unidade_sigla, p.unidade_nome, p.vinculo, p.local_trabalho].join(' ')).includes(bu)));
+  const opc = (nome, rot, vals, atual) => `<select data-filtro="${nome}" aria-label="${rot}"><option value="">${rot}</option>${
+    vals.map(([v, t]) => `<option value="${esc(v)}" ${atual === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const nucs = [...new Set(todos.map(nucDe))].sort().map((n) => [n, siglaNucleo(n) === n ? n : `${siglaNucleo(n)} · ${n}`]);
+  const vins = [...new Set(todos.map((p) => p.vinculo || '(não informado)'))].sort().map((v) => [v, v]);
+  c.innerHTML = `${topoEquipe('<button data-novo>+ Novo profissional</button><button class="sec" data-csv>Exportar CSV</button>')}
+  ${barraUnidade(un, `<input type="search" data-busca value="${esc(q.get('busca') || '')}" placeholder="Buscar nome, função, núcleo ou local…" aria-label="Buscar">
+    <select data-filtro="situacao" aria-label="Situação">${SIT.map(([k, t]) => `<option value="${k}" ${fSit === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    ${opc('nucleo', 'Todos os núcleos', nucs, fNuc)}${opc('vinculo', 'Todos os vínculos', vins, fVin)}
+    <label class="eq-check"><input type="checkbox" data-filtro="conferir" ${fConf ? 'checked' : ''}> Só com pendência</label>`).replace('class="cartao aa-barra-filtros"', 'class="cartao aa-barra-filtros eq-filtros"')}
+  <div class="cartao aa-lista">
+    <div class="aa-cab"><h2>Recursos humanos <span class="eq-n">${lista.length}</span></h2></div>
+    <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>Nome</th><th>Lotação</th><th>Vínculo</th><th>Situação</th><th>Cadastro</th></tr></thead>
+    <tbody>${lista.map((p) => { const cf = conferencia(p);
+      return `<tr class="clicavel" data-id="${p.id}"><td><b>${esc(p.nome)}</b><div class="sub" style="margin:0">${esc(p.cargo || '—')}</div></td>
+      <td>${esc(p.unidade_tipo === 'base_regional' ? (p.unidade_nome || '') : siglaNucleo(p.nucleo || p.unidade_sigla || ''))}<div class="sub" style="margin:0">${esc([p.formato_trabalho, p.local_trabalho].filter(Boolean).map(capTexto).join(' · '))}</div></td>
+      <td>${esc(p.vinculo || '—')}<div class="sub" style="margin:0">${esc(tempoCasa(p.data_admissao))}</div></td>
+      <td>${p.situacao === 'ativo' ? '<span class="sub">Ativo</span>' : etq(p.situacao, ROTULOS.situacao[p.situacao] || p.situacao)}</td>
+      <td>${cf.length ? `<span class="etq alta" title="${esc(cf.join('; '))}">${cf.length} ${cf.length === 1 ? 'pendência' : 'pendências'}</span>` : '<span class="sub">Completo</span>'}</td></tr>`; }).join('')
+      || '<tr><td colspan="5" class="vazio">Nenhum registro com esses filtros.</td></tr>'}</tbody></table></div>
+  </div>`;
+  ligarFiltros(c);
+  const bx = $('[data-busca]', c);
+  let tm;
+  bx.oninput = () => { clearTimeout(tm); tm = setTimeout(() => setQs({ busca: bx.value.trim() }), 500); };
+  if (q.get('busca')) { bx.focus(); bx.setSelectionRange(bx.value.length, bx.value.length); }
   $$('tr[data-id]', c).forEach((tr) => (tr.onclick = () => (location.hash = '#/rh/' + tr.dataset.id)));
-  $('[data-csv]', c).onclick = () => baixarCSV('recursos-humanos', lista, [['nome', 'Nome do profissional'], ['cpf', 'CPF'], ['telefone', 'Contato telefônico'],
+  $('[data-csv]', c).onclick = () => baixarCSV('equipe', lista, [['nome', 'Nome do profissional'], ['telefone', 'Contato telefônico'],
     ['email', 'E-mail'], ['data_admissao', 'Data de admissão'], ['vinculo', 'Vínculo'], ['nucleo', 'Núcleo / eixo'], ['chefia_imediata', 'Chefia imediata'],
     [(p) => (p.unidade_tipo === 'base_regional' ? p.unidade_nome : ''), 'Base regional'], ['cargo', 'Função desempenhada'],
     [(p) => (p.carga_horaria ? p.carga_horaria + 'H' : ''), 'Carga horária'], [(p) => ROTULOS.situacao[p.situacao], 'Situação funcional'],
     ['formato_trabalho', 'Formato de trabalho'], ['local_trabalho', 'Local de trabalho'], [(p) => tempoCasa(p.data_admissao), 'Tempo de casa'],
     [(p) => conferencia(p).join('; ') || 'OK', 'Conferência'], ['unidade_nome', 'Lotação no sistema']]);
   $('[data-novo]', c).onclick = tentar(async () => {
-    const r = await formulario('Novo profissional', CAMPOS_PROF(), { unidade_id: q.get('unidade_id') || S.me.unidade_id, situacao: 'ativo' }, { enviar: (d) => D.criarProfissional(d) });
+    const r = await formulario('Novo profissional', CAMPOS_PROF(), { unidade_id: un || S.me.unidade_id, situacao: 'ativo' }, { enviar: (d) => D.criarProfissional(d) });
     if (r) { aviso('Profissional cadastrado'); location.hash = '#/rh/' + r.id; }
   });
 }
 async function telaProfissional(c, id) {
   const p = await D.profissional(id);
   const item = (rot, v) => `<div><dt>${rot}</dt><dd>${v || '—'}</dd></div>`;
-  c.innerHTML = `${ehGestor() ? '<p><a href="#/rh">← Recursos humanos</a></p>' : ''}
+  c.innerHTML = `${ehGestor() ? '<p><a href="#/rh/cadastro">← Cadastro da equipe</a></p>' : ''}
   <div class="topo"><div><h1>${esc(p.nome)}</h1><p class="sub">${esc(p.cargo || p.categoria || '')} · ${esc(p.unidade_nome || '')}</p></div>
     <div class="acoes">${ehGestor() ? '<button class="sec" data-editar>Editar dados</button>' : ''}${ehGestor() ? '<button data-acesso>Liberar acesso ao sistema</button>' : ''}${S.me.perfil === 'admin' ? '<button class="perigo" data-excluir>Excluir</button>' : ''}</div></div>
   ${conferencia(p).length ? `<div class="destaque"><b>Conferência do cadastro:</b> ${esc(conferencia(p).join('; '))}</div>` : ''}
@@ -1059,13 +1180,10 @@ async function telaProfissional(c, id) {
     ${item('Categoria', esc(p.categoria))}${item('Registro no conselho', esc(p.registro_conselho))}
   </dl></div>
   <div class="cartao"><h2>Dados pessoais e contato</h2><dl class="dados">
-    ${item('CPF', esc(p.cpf))}${item('Nascimento', dataBR(p.data_nascimento))}${item('E-mail', esc(p.email))}${item('Contato telefônico', esc(p.telefone))}
+    ${item('Nascimento', dataBR(p.data_nascimento))}${item('E-mail', esc(p.email))}${item('Contato telefônico', esc(p.telefone))}
     ${item('Contato de emergência', esc(p.contato_emergencia))}
   </dl>${p.observacoes ? `<p style="white-space:pre-wrap">${esc(p.observacoes)}</p>` : ''}</div>
-  <div class="grade duas">
-    <div class="cartao"><h2>Próximas escalas</h2>${p.proximas_escalas.length ? `<table><tbody>${p.proximas_escalas.map((e) => `<tr><td>${dataBR(e.data)}</td><td>${esc(e.turno)} — ${esc(turnoNome(e.turno))}</td><td>${esc(e.hora_inicio || '')}–${esc(e.hora_fim || '')}</td><td>${esc(e.local || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="vazio">Nenhuma escala futura.</p>'}</div>
-    <div class="cartao"><h2>Férias e afastamentos</h2>${p.ferias.length ? `<table><tbody>${p.ferias.map((f) => `<tr><td>${ROTULOS.tipoFerias[f.tipo]}</td><td>${dataBR(f.data_inicio)} a ${dataBR(f.data_fim)}</td><td>${etq(f.status, ROTULOS.ferias[f.status])}</td></tr>`).join('')}</tbody></table>` : '<p class="vazio">Nenhum registro.</p>'}</div>
-  </div>`;
+`;
   const ed = $('[data-editar]', c);
   if (ed) ed.onclick = tentar(async () => {
     const r = await formulario('Editar profissional', CAMPOS_PROF(), p, { enviar: (d) => D.editarProfissional(id, d).then(() => true) });
@@ -1077,7 +1195,7 @@ async function telaProfissional(c, id) {
   if (ex) ex.onclick = tentar(async () => {
     if (!confirm('Excluir definitivamente este cadastro, suas escalas e férias? Prefira marcar como "Desligado".')) return;
     await D.excluirProfissional(id);
-    location.hash = '#/rh';
+    location.hash = '#/rh/cadastro';
   });
 }
 
@@ -1228,71 +1346,6 @@ async function nomesPessoas() {
 }
 
 // ---------- gestão de pessoas (painel do RH) ----------
-async function telaGestaoPessoas(c) {
-  const q = qs();
-  const grupo = q.get('grupo') || '';
-  const [todos, quadro] = await Promise.all([D.profissionais(), D.quadro()]);
-  const lista = todos.filter((p) => p.situacao !== 'desligado' && (!grupo || (grupo === 'base') === (p.unidade_tipo === 'base_regional')));
-  const ocup = lista.filter((p) => p.situacao !== 'vaga');
-  const vagas = lista.filter((p) => p.situacao === 'vaga');
-  const pres = ocup.filter((p) => norm(p.formato_trabalho) === 'presencial').length;
-  const fora = ocup.filter((p) => p.local_trabalho && !/brasilia/.test(norm(p.local_trabalho))).length;
-  const pend = lista.filter((p) => conferencia(p).length).length;
-  const dist = (titulo, col, pares, total) => `<div class="cartao"><h2>${titulo}</h2><table><thead><tr><th>${col}</th><th>Qtde</th><th>%</th></tr></thead><tbody>${
-    pares.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td><td>${pct(n, total)}</td></tr>`).join('')}<tr><td><b>TOTAL</b></td><td><b>${total}</b></td><td></td></tr></tbody></table></div>`;
-  // quadro comparativo por núcleo
-  const qp = Object.fromEntries(quadro.map((x) => [x.nucleo, x]));
-  const nucleos = [...new Set([...LISTAS.nucleo, ...quadro.map((x) => x.nucleo), ...ocup.map((p) => p.nucleo).filter(Boolean)])];
-  const linhasQ = nucleos.map((n) => {
-    const atual = ocup.filter((p) => p.nucleo === n && p.unidade_tipo !== 'base_regional').length;
-    const prop = qp[n]?.proposta ?? null, ag = qp[n]?.aguardando || 0;
-    return { n, atual, prop, ag, def: prop == null ? null : Math.max(0, prop - atual - ag), vari: prop == null ? null : prop - atual };
-  }).filter((l) => l.atual || l.prop);
-  const tot = linhasQ.reduce((a, l) => ({ atual: a.atual + l.atual, prop: a.prop + (l.prop || 0), ag: a.ag + l.ag, def: a.def + (l.def || 0) }), { atual: 0, prop: 0, ag: 0, def: 0 });
-  // bases regionais × situação
-  const bases = S.unidades.filter((u) => u.tipo === 'base_regional').map((u) => {
-    const daBase = todos.filter((p) => p.unidade_id === u.id && p.situacao !== 'desligado');
-    return { u, ativos: daBase.filter((p) => p.situacao !== 'vaga').length, vagas: daBase.filter((p) => p.situacao === 'vaga').length };
-  }).filter((b) => b.ativos || b.vagas);
-  c.innerHTML = `<div class="topo"><div><h1>Painel de gestão de pessoas</h1><p class="sub">Diretoria da Força Nacional do SUS · ${dataBR(hojeISO())}</p></div>
-    <div class="filtros"><div class="campo"><label>Mostrar</label><select data-filtro="grupo"><option value="">Todos</option>
-    <option value="gab" ${grupo === 'gab' ? 'selected' : ''}>Gabinete (núcleos)</option><option value="base" ${grupo === 'base' ? 'selected' : ''}>Bases Regionais</option></select></div></div></div>
-  <div class="grade kpi">
-    ${kpi(ocup.length, 'Total de profissionais')}${kpi(vagas.length, '<a href="#/rh?situacao=vaga">Vagas em aberto</a>', vagas.length)}
-    ${kpi(pct(pres, ocup.length), 'Trabalho presencial')}${kpi(fora, 'Atuação fora de Brasília/DF')}
-    ${kpi(pend, '<a href="#/rh?conferir=1">Cadastros com pendência</a>', pend)}
-  </div>
-  <div class="grade duas">
-    ${dist('Distribuição por núcleo / eixo', 'Núcleo / eixo', contar(ocup, (p) => p.nucleo), ocup.length)}
-    ${dist('Distribuição por vínculo', 'Vínculo', contar(ocup, (p) => p.vinculo), ocup.length)}
-    ${dist('Formato de trabalho', 'Formato', contar(ocup, (p) => p.formato_trabalho), ocup.length)}
-    ${dist('Local de trabalho', 'Local', contar(ocup, (p) => p.local_trabalho), ocup.length)}
-  </div>
-  <div class="cartao"><div class="topo" style="margin:0 0 8px"><h2>Quadro comparativo — situação atual × proposta</h2>${ehGlobal() ? '<button class="sec peq" data-quadro>Editar proposta</button>' : ''}</div>
-    <div class="tabela-wrap"><table><thead><tr><th>Eixo / núcleo</th><th>Atual</th><th>Proposta</th><th>Aguardando autorização GAB/SAES</th><th>Déficit de profissionais</th><th>Variação (proposta − atual)</th></tr></thead>
-    <tbody>${linhasQ.map((l) => `<tr><td>${esc(l.n)}</td><td>${l.atual}</td><td>${l.prop ?? '—'}</td><td>${l.ag}</td><td>${l.def ? etq('alta', l.def) : l.def ?? '—'}</td><td>${l.vari ?? '—'}</td></tr>`).join('')}
-    <tr><td><b>TOTAL</b></td><td><b>${tot.atual}</b></td><td><b>${tot.prop}</b></td><td><b>${tot.ag}</b></td><td><b>${tot.def}</b></td><td><b>${tot.prop - tot.atual}</b></td></tr></tbody></table></div>
-    <p class="sub" style="margin:8px 0 0">"Atual" é contado automaticamente a partir do cadastro do Gabinete (sem Bases Regionais, vagas em aberto e desligados). As bases têm o quadro próprio abaixo.</p></div>
-  ${bases.length ? `<div class="cartao"><h2>Quadro por base regional × situação funcional</h2><div class="tabela-wrap"><table><thead><tr><th>Base regional</th><th>Ativo</th><th>Vaga em aberto</th><th>Total</th></tr></thead>
-    <tbody>${bases.map((b) => `<tr class="clicavel" data-ir="#/rh?unidade_id=${b.u.id}"><td>${esc(b.u.nome)} <span class="sub">${esc(b.u.cidade || '')}</span></td><td>${b.ativos}</td><td>${b.vagas ? etq('alta', b.vagas) : 0}</td><td>${b.ativos + b.vagas}</td></tr>`).join('')}
-    <tr><td><b>TOTAL</b></td><td><b>${bases.reduce((a, b) => a + b.ativos, 0)}</b></td><td><b>${bases.reduce((a, b) => a + b.vagas, 0)}</b></td><td><b>${bases.reduce((a, b) => a + b.ativos + b.vagas, 0)}</b></td></tr></tbody></table></div></div>` : ''}`;
-  ligarFiltros(c);
-  $$('[data-ir]', c).forEach((tr) => (tr.onclick = () => (location.hash = tr.dataset.ir)));
-  const bq = $('[data-quadro]', c);
-  if (bq) bq.onclick = tentar(async () => {
-    const campos = nucleos.flatMap((n, i) => [
-      { nome: 'p' + i, rotulo: `${n} — proposta`, tipo: 'number', extra: 'min="0"' },
-      { nome: 'a' + i, rotulo: 'Aguardando autorização', tipo: 'number', extra: 'min="0"' }]);
-    const val = {};
-    nucleos.forEach((n, i) => { val['p' + i] = qp[n]?.proposta ?? ''; val['a' + i] = qp[n]?.aguardando ?? ''; });
-    const r = await formulario('Quadro proposto por núcleo', campos, val, {
-      enviar: (d) => D.salvarQuadro(nucleos.map((n, i) => ({ nucleo: n, proposta: d['p' + i] || 0, aguardando: d['a' + i] || 0 }))
-        .filter((x, i) => x.proposta || x.aguardando || qp[nucleos[i]])).then(() => true),
-    });
-    if (r) { aviso('Quadro atualizado'); navegar(); }
-  });
-}
-
 // ---------- sobreaviso por quinzena ----------
 async function telaSobreaviso(c) {
   const q = qs();
@@ -1431,7 +1484,13 @@ async function telaAgendaMes(c) {
   const dow = (iso) => (new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7;
   const g0 = addDias(ini, -dow(ini)), g1 = addDias(fim, 6 - dow(fim));
   const anos = [...new Set([g0.slice(0, 4), g1.slice(0, 4), String(ano - 1)])];
-  const [listas, params] = await Promise.all([Promise.all(anos.map((a) => D.agenda({ ano: a, historico: 1, unidade_id: un }))), D.parametros().catch(() => ({}))]);
+  const [listas, params, anivs] = await Promise.all([Promise.all(anos.map((a) => D.agenda({ ano: a, historico: 1, unidade_id: un }))), D.parametros().catch(() => ({})),
+    D.aniversarios().catch(() => [])]);
+  // aniversários: só dia e mês; quem nasceu em 29/02 aparece em 28/02 nos anos que não são bissextos
+  const bissexto = (a) => (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
+  const anivDe = (iso) => { const [a, mm, dd] = iso.split('-').map(Number);
+    return anivs.filter((x) => (!un || String(x.unidade_id) === un) && x.mes === mm && (x.dia === dd || (mm === 2 && dd === 28 && x.dia === 29 && !bissexto(a)))); };
+  const BOLO = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 2c1 1.3 1.5 2.3 1.5 3a1.5 1.5 0 0 1-3 0c0-.7.5-1.7 1.5-3zm-1 6h2v3h5a3 3 0 0 1 3 3v1.2c-.9.5-1.9.5-2.8 0a3.6 3.6 0 0 0-3.5 0 3.6 3.6 0 0 1-3.4 0 3.6 3.6 0 0 0-3.5 0c-.9.5-1.9.5-2.8 0V14a3 3 0 0 1 3-3h3V8zM3 17.4c1.4.6 2.9.5 4.2-.2.4-.2.9-.2 1.3 0 1.6.9 3.5.9 5 0 .4-.2.9-.2 1.3 0 1.3.7 2.8.8 4.2.2V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2.6z"/></svg>';
   const vistos = new Set();
   const todas = listas.flat().filter((a) => a.data_inicio && a.status !== 'cancelado' && !vistos.has(a.id) && vistos.add(a.id));
   const fimDe = (a) => (a.data_fim && a.data_fim >= a.data_inicio ? a.data_fim : a.data_inicio);
@@ -1457,7 +1516,8 @@ async function telaAgendaMes(c) {
     const dias = [0, 1, 2, 3, 4, 5, 6].map((i) => { const iso = addDias(s, i), fora = iso.slice(0, 7) !== mes;
       const escondidas = segs.filter((g) => g.f >= MAXF && g.c0 <= i && g.c1 >= i).length;
       return `<div class="ag-dia ${fora ? 'fora' : ''} ${i > 4 ? 'fds' : ''} ${iso === hoje ? 'hoje' : ''}" style="grid-column:${i + 1}">
-        <span class="ag-num">${Number(iso.slice(8))}</span>${escondidas ? `<button class="ag-mais" data-dia="${iso}">+${escondidas} mais</button>` : ''}</div>`; }).join('');
+        <span class="ag-topo"><span class="ag-num">${Number(iso.slice(8))}</span>${(() => { const l = anivDe(iso); return l.length ? `<button class="ag-aniv" data-aniv="${iso}"
+          data-tip="${esc('Aniversário: ' + l.map((x) => x.nome).join(', '))}" aria-label="Aniversários do dia">${BOLO}${l.length > 1 ? l.length : ''}</button>` : ''; })()}</span>${escondidas ? `<button class="ag-mais" data-dia="${iso}">+${escondidas} mais</button>` : ''}</div>`; }).join('');
     const barras = segs.filter((g) => g.f < MAXF).map((g) => `<button class="ag-barra st-${g.a.status} ${g.corta0 ? 'corta0' : ''} ${g.corta1 ? 'corta1' : ''}" data-id="${g.a.id}"
       style="grid-column:${g.c0 + 1} / ${g.c1 + 2};grid-row:${g.f + 2};--c:${corTipoAg(g.a.tipo)}" data-tip="${esc(dica(g.a))}">${esc(g.a.titulo)}</button>`).join('');
     return `<div class="ag-semana">${dias}${barras}</div>`;
@@ -1477,7 +1537,7 @@ async function telaAgendaMes(c) {
   <div class="cartao ag-cal">
     <div class="ag-cab">${['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map((d) => `<span>${d}</span>`).join('')}</div>
     ${grade}
-    <p class="sub ag-legenda">Cada barra vai do primeiro ao último dia da ação. Contorno tracejado: data a definir. Clique numa barra para ver os detalhes.</p>
+    <p class="sub ag-legenda">Cada barra vai do primeiro ao último dia da ação. Contorno tracejado: data a definir. Clique numa barra para ver os detalhes.${anivs.length ? ' <span class="ag-aniv-leg">' + BOLO + '</span> aniversário da equipe.' : ''}</p>
   </div>
   <div class="cartao aa-lista"><div class="aa-cab"><h2>${doMes.length} ${doMes.length === 1 ? 'ação' : 'ações'} em ${MESES[m - 1].toLowerCase()}</h2></div>
     <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>Período</th><th>Ação</th><th>Local</th><th>Situação</th></tr></thead><tbody>
@@ -1491,6 +1551,11 @@ async function telaAgendaMes(c) {
   $$('[data-tipo]', c).forEach((b) => (b.onclick = () => setQs({ tipo: fTipo === b.dataset.tipo ? '' : b.dataset.tipo })));
   const porId = (id) => todas.find((a) => String(a.id) === String(id));
   $$('[data-id]', c).forEach((el) => (el.onclick = tentar(async () => detalheAgenda(porId(el.dataset.id)))));
+  $$('[data-aniv]', c).forEach((b) => (b.onclick = () => {
+    const l = anivDe(b.dataset.aniv);
+    janela(`<h2>Aniversário · ${dataBR(b.dataset.aniv).slice(0, 5)}</h2><ul class="ag-dia-lista">${l.map((x) => `<li><span class="ag-aniv-leg">${BOLO}</span> <b>${esc(x.nome)}</b>
+      <small>${esc(x.unidade_sigla || '')}</small></li>`).join('')}</ul>`);
+  }));
   $$('[data-dia]', c).forEach((b) => (b.onclick = () => {
     const iso = b.dataset.dia, l = naGrade.filter((a) => a.data_inicio <= iso && fimDe(a) >= iso);
     const caixa = janela(`<h2>${dataBR(iso)}</h2><ul class="ag-dia-lista">${l.map((a) => `<li><button class="link" data-id="${a.id}"><span class="ag-ponto" style="--c:${corTipoAg(a.tipo)}"></span>${esc(a.titulo)}</button>
