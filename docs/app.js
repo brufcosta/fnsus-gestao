@@ -1419,7 +1419,7 @@ function detalheAgenda(a) {
   });
 }
 // Link do calendário da Diretoria (Outlook): só endereços https da Microsoft
-const linkOutlookOk = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)(outlook\.office\.com|outlook\.office365\.com|outlook\.live\.com|office\.com|sharepoint\.com)$/i.test(x.hostname); } catch (_) { return false; } };
+const linkOutlookOk = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)(outlook\.cloud\.microsoft|cloud\.microsoft|outlook\.office\.com|outlook\.office365\.com|outlook\.live\.com|office\.com|sharepoint\.com)$/i.test(x.hostname); } catch (_) { return false; } };
 async function telaAgendaMes(c) {
   const q = qs();
   const hoje = hojeISO();
@@ -1508,10 +1508,10 @@ async function telaAgendaMes(c) {
   const bo = $('[data-outlook]', c);
   if (bo) bo.onclick = tentar(async () => {
     const r = await formulario('Calendário da Diretoria (Outlook)', [
-      { nome: 'url', rotulo: 'Endereço do calendário no Outlook', tipo: 'text', largo: true, ajuda: 'Cole o link do calendário compartilhado (começa com https://outlook.office.com ou https://outlook.office365.com). Deixe em branco para tirar o botão.' },
+      { nome: 'url', rotulo: 'Endereço do calendário no Outlook', tipo: 'text', largo: true, ajuda: 'Cole o link do calendário compartilhado (começa com https://outlook.cloud.microsoft, https://outlook.office.com ou https://outlook.office365.com). Deixe em branco para tirar o botão.' },
     ], { url: params.agenda_diretoria_url || '' }, { enviar: async (d) => {
       const u = String(d.url || '').trim();
-      if (u && !linkOutlookOk(u)) throw new Error('Use um link do Outlook (https://outlook.office.com/... ou https://outlook.office365.com/...).');
+      if (u && !linkOutlookOk(u)) throw new Error('Use um link do Outlook (https://outlook.cloud.microsoft/..., https://outlook.office.com/... ou https://outlook.office365.com/...).');
       await D.salvarParametros({ agenda_diretoria_url: u || null }); return true; } });
     if (r) { aviso('Link salvo'); navegar(); }
   });
