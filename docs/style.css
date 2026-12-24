@@ -969,3 +969,7 @@ body.escuro .eq-meta { background: #dbe6ff; }
 .eq-leg li { display: flex; align-items: center; gap: 8px; }
 .eq-leg .sub { margin: 0; font-size: .85rem; }
 .eq-leg-l { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 12px; } .eq-leg-l span { display: inline-flex; align-items: center; gap: 6px; }
+.eq-leg-f { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: inherit; padding: 2px 8px; border-radius: 999px; }
+.eq-leg-f:hover { background: rgba(26, 86, 184, .1); }
+.uo-barra .seg[data-ir] { cursor: pointer; }
+.uo-barra .seg[data-ir]:hover { filter: brightness(1.15); }

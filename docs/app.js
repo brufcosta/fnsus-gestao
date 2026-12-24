@@ -1039,19 +1039,20 @@ const linhaBarra = (href, rotulo, titulo, n, max, cor, extra = '') => `<a class=
 
 // Aba 1: visão gerencial (panorama em gráficos)
 // formato × local de trabalho: uma barra por local, colorida por formato
-function graficoFormatoLocal(atuais) {
+function graficoFormatoLocal(atuais, cad) {
   const FCOR = { Presencial: '#1a56b8', Externo: '#00a383' }, FOUT = ['#e3a33b', '#8a96a8'];
   const fmt = (p) => capTexto(p.formato_trabalho) || '(não informado)', loc = (p) => capTexto(p.local_trabalho) || '(não informado)';
   const formatos = contar(atuais, fmt).map(([k]) => k);
   const corF = (k, i) => FCOR[k] || FOUT[i % FOUT.length];
-  const linha = (rot, n, max, segs) => `<div class="uo-linha"><span class="uo-nome" title="${esc(rot)}">${esc(rot)}</span>
-    <div class="uo-trilho"><div class="uo-barra" style="width:${(n / max) * 100}%">${segs.filter((x) => x.n).map((x) => `<span class="seg" style="width:${(x.n / n) * 100}%;background:${x.cor}" data-tip="${esc(x.tip)}"></span>`).join('')}</div></div>
-    <span class="uo-total"><b>${n}</b></span></div>`;
-  const leg = (itens) => `<p class="sub eq-leg-l">${itens.map(([t, cor]) => `<span><i class="leg-q" style="background:${cor}"></i> ${esc(t)}</span>`).join('')}</p>`;
+  // clicar no local abre o cadastro daquele local; num pedaço da barra, local + formato; na legenda, só o formato
+  const linha = (rot, n, max, segs) => `<a class="uo-linha" href="${esc(cad({ local: rot }))}"><span class="uo-nome" title="${esc(rot)}">${esc(rot)}</span>
+    <div class="uo-trilho"><div class="uo-barra" style="width:${(n / max) * 100}%">${segs.filter((x) => x.n).map((x) => `<span class="seg" style="width:${(x.n / n) * 100}%;background:${x.cor}" data-tip="${esc(x.tip)}" data-ir="${esc(cad({ local: rot, formato: x.f }))}"></span>`).join('')}</div></div>
+    <span class="uo-total"><b>${n}</b></span></a>`;
+  const leg = (itens) => `<p class="sub eq-leg-l">${itens.map(([t, cor, f]) => `<a class="eq-leg-f" href="${esc(cad({ formato: f }))}"><i class="leg-q" style="background:${cor}"></i> ${esc(t)}</a>`).join('')}</p>`;
   const locais = contar(atuais, loc), max = Math.max(1, ...locais.map(([, n]) => n));
-  return leg(formatos.map((f, i) => [`${f} ${atuais.filter((p) => fmt(p) === f).length}`, corF(f, i)]))
+  return leg(formatos.map((f, i) => [`${f} ${atuais.filter((p) => fmt(p) === f).length}`, corF(f, i), f]))
     + locais.map(([l, n]) => linha(l, n, max, formatos.map((f, i) => { const k = atuais.filter((p) => loc(p) === l && fmt(p) === f).length;
-      return { n: k, cor: corF(f, i), tip: `${l} · ${f}: ${k}` }; }))).join('');
+      return { n: k, f, cor: corF(f, i), tip: `${l} · ${f}: ${k} (clique para ver)` }; }))).join('');
 }
 async function telaRH(c) {
   if (S.me.perfil === 'profissional') {
@@ -1095,10 +1096,10 @@ async function telaRH(c) {
     + `<span class="uo-total"><b>${n}</b></span></a>`).join('');
   const FORM_COR = ['#1a56b8', '#00a383', '#e3a33b', '#8a96a8'];
   const formatos = contar(atuais, (p) => capTexto(p.formato_trabalho)).map(([k, n], i) => ({ k, rotulo: k, valor: n, cor: FORM_COR[i % FORM_COR.length] }));
-  const fl = graficoFormatoLocal(atuais);
+  const fl = graficoFormatoLocal(atuais, cad);
   const graf = atuais.length ? `<div class="pd-painel">
     <div class="cartao aa-pessoas"><h2>Por vínculo</h2><p class="sub">Clique para ver os profissionais.</p>${barrasV}</div>
-    <div class="cartao aa-pessoas"><h2>Formato e local de trabalho</h2>${fl}</div>
+    <div class="cartao aa-pessoas"><h2>Formato e local de trabalho</h2><p class="sub">Clique num local, numa cor ou na legenda para ver os profissionais.</p>${fl}</div>
   </div>` : '';
   const extra = [vagas.length && [cad({ situacao: 'vaga' }), vagas.length, vagas.length === 1 ? 'vaga em aberto' : 'vagas em aberto'],
     pend && [cad({ conferir: '1' }), pend, pend === 1 ? 'cadastro com pendência' : 'cadastros com pendência']].filter(Boolean);
@@ -1110,7 +1111,7 @@ async function telaRH(c) {
   ${!atuais.length && !vagas.length ? '<div class="cartao vazio">Nenhum profissional cadastrado.</div>' : ''}`;
   ligarFiltros(c);
   G.ligarDicas(c);
-  $$('[data-ir]', c).forEach((tr) => (tr.onclick = () => (location.hash = tr.dataset.ir)));
+  $$('[data-ir]', c).forEach((el) => (el.onclick = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = el.dataset.ir; }));
   const bq = $('[data-quadro]', c);
   if (bq) bq.onclick = tentar(() => editarQuadro(nucleos, qp));
 }
@@ -1122,10 +1123,12 @@ async function telaCadastroEquipe(c) {
   const todos = await D.profissionais({ unidade_id: un });
   const bu = norm(q.get('busca'));
   const fSit = q.get('situacao') || '', fNuc = q.get('nucleo') || '', fVin = q.get('vinculo') || '', fConf = q.get('conferir');
+  const fFor = q.get('formato') || '', fLoc = q.get('local') || '';
   const SIT = [['', 'Quadro atual', noQuadro], ['ativo', 'Ativos', (p) => p.situacao === 'ativo'], ['afastado', 'Afastados', (p) => p.situacao === 'afastado'], ['vaga', 'Vagas em aberto', (p) => p.situacao === 'vaga'],
     ['desligado', 'Desligados', (p) => p.situacao === 'desligado'], ['todos', 'Todos os registros', () => true]];
   const fs = (SIT.find(([k]) => k === fSit) || SIT[0])[2];
-  const lista = todos.filter((p) => fs(p) && (!fNuc || nucDe(p) === fNuc) && (!fVin || (p.vinculo || '(não informado)') === fVin) && (!fConf || conferencia(p).length)
+  const lista = todos.filter((p) => fs(p) && (!fFor || (capTexto(p.formato_trabalho) || '(não informado)') === fFor)
+    && (!fLoc || (capTexto(p.local_trabalho) || '(não informado)') === fLoc) && (!fNuc || nucDe(p) === fNuc) && (!fVin || (p.vinculo || '(não informado)') === fVin) && (!fConf || conferencia(p).length)
     && (!bu || norm([p.nome, p.cargo, p.nucleo, p.unidade_sigla, p.unidade_nome, p.vinculo, p.local_trabalho].join(' ')).includes(bu)));
   const opc = (nome, rot, vals, atual) => `<select data-filtro="${nome}" aria-label="${rot}"><option value="">${rot}</option>${
     vals.map(([v, t]) => `<option value="${esc(v)}" ${atual === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
@@ -1137,7 +1140,8 @@ async function telaCadastroEquipe(c) {
     ${opc('nucleo', 'Todos os núcleos', nucs, fNuc)}${opc('vinculo', 'Todos os vínculos', vins, fVin)}
     <label class="eq-check"><input type="checkbox" data-filtro="conferir" ${fConf ? 'checked' : ''}> Só com pendência</label>`).replace('class="cartao aa-barra-filtros"', 'class="cartao aa-barra-filtros eq-filtros"')}
   <div class="cartao aa-lista">
-    <div class="aa-cab"><h2>Recursos humanos <span class="eq-n">${lista.length}</span></h2></div>
+    <div class="aa-cab"><h2>Recursos humanos <span class="eq-n">${lista.length}</span></h2>
+      ${[fFor && ['formato', `Formato: ${fFor}`], fLoc && ['local', `Local: ${fLoc}`]].filter(Boolean).map(([k, t]) => `<button class="chip-filtro" data-tira="${k}">${esc(t)} <span aria-hidden="true">✕</span></button>`).join('')}</div>
     <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>Nome</th><th>Lotação</th><th>Vínculo</th><th>Situação</th><th>Cadastro</th></tr></thead>
     <tbody>${lista.map((p) => { const cf = conferencia(p);
       return `<tr class="clicavel" data-id="${p.id}"><td><b>${esc(p.nome)}</b><div class="sub" style="margin:0">${esc(p.cargo || '—')}</div></td>
@@ -1152,6 +1156,7 @@ async function telaCadastroEquipe(c) {
   let tm;
   bx.oninput = () => { clearTimeout(tm); tm = setTimeout(() => setQs({ busca: bx.value.trim() }), 500); };
   if (q.get('busca')) { bx.focus(); bx.setSelectionRange(bx.value.length, bx.value.length); }
+  $$('[data-tira]', c).forEach((b) => (b.onclick = () => setQs({ [b.dataset.tira]: '' })));
   $$('tr[data-id]', c).forEach((tr) => (tr.onclick = () => (location.hash = '#/rh/' + tr.dataset.id)));
   $('[data-csv]', c).onclick = () => baixarCSV('equipe', lista, [['nome', 'Nome do profissional'], ['telefone', 'Contato telefônico'],
     ['email', 'E-mail'], ['data_admissao', 'Data de admissão'], ['vinculo', 'Vínculo'], ['nucleo', 'Núcleo / eixo'], ['chefia_imediata', 'Chefia imediata'],
