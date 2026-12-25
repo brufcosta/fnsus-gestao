@@ -1192,3 +1192,14 @@ a.missao .num b { font-size: 1.05rem; color: var(--c); }
 .oculto-consulta { display: none !important; }
 .op .loc tr[data-umdia] { cursor: pointer; } .op .loc.dias td { padding: 15px 8px; } .op .loc.dias .uo-barra { height: 26px; } .op .loc.dias .uo-nome { white-space: nowrap; }
 .op .mapa-calor.md { min-width: 0; } .op .mapa-calor.md .cel { min-height: 32px; }
+
+/* dado oficial e preliminar */
+.op .dado { display:flex; align-items:center; gap:16px; padding:12px 16px; border:1px solid rgba(214,150,20,.45); background:rgba(251,179,21,.12); }
+.op .dado.of { border-color:rgba(10,127,46,.35); background:rgba(10,172,35,.09); }
+.op .dado>div:last-child { min-width:0; }
+.op .dado b, .op .dado span { display:block; }
+.op .dado span { font-size:.88rem; color:var(--cinza); margin-top:2px; }
+.op .rel-opcoes .rot { display:block; margin-bottom:5px; font-size:.85rem; font-weight:600; }
+.op .rel-opcoes .campo small { display:block; margin-top:6px; }
+.op .pg.prel::before { content:"DADOS PRELIMINARES, SUJEITOS A ALTERAÇÃO"; position:absolute; top:5mm; left:0; right:0; text-align:center; font-size:9pt; font-weight:700; letter-spacing:.04em; color:#8a5a00; }
+@media (max-width:700px) { .op .dado { flex-direction:column; align-items:flex-start; gap:10px; } }

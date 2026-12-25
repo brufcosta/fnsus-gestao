@@ -271,7 +271,7 @@ const ADMIN_ABAS = () => (soLeitura() ? [] : [
 const temOperacao = () => S.me.perfil === 'admin' || (S.operacoes || []).length > 0;
 // abas de uma missão: #/operacao/ID, #/operacao/ID/qualidade ...
 const abasMissao = (id) => { const b = `#/operacao/${id}`, ed = ['admin', 'diretor', 'op_editor'].includes(S.me.perfil);
-  return [[b, 'Atendimentos'], [b + '/qualidade', 'Qualidade dos dados'], ...(ed ? [[b + '/informe', 'Informe diário']] : []), [b + '/relatorio', 'Relatório'],
+  return [[b, 'Atendimentos'], ...(ed ? [[b + '/qualidade', 'Qualidade dos dados'], [b + '/informe', 'Informe diário']] : []), [b + '/relatorio', 'Relatório'],
     ...(['admin', 'op_editor'].includes(S.me.perfil) ? [[b + '/conexao', 'Conexão REDCap']] : [])]; };
 const SECOES = () => (soOperacoes() ? [] : [
   ['#/painel', [['#/painel', 'Visão geral'], ...(ehGestor() ? [['#/relatorio', 'Gerar relatório']] : [])]],
