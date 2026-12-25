@@ -1190,3 +1190,5 @@ a.missao .num { margin-top: 8px; color: var(--texto-suave, #5b6b86); }
 a.missao .num b { font-size: 1.05rem; color: var(--c); }
 .topo.faixa a.voltar { display: inline-block; font-size: .9rem; opacity: .85; margin-bottom: 4px; text-decoration: none; }
 .oculto-consulta { display: none !important; }
+.op .loc tr[data-umdia] { cursor: pointer; } .op .loc.dias td { padding: 15px 8px; } .op .loc.dias .uo-barra { height: 26px; } .op .loc.dias .uo-nome { white-space: nowrap; }
+.op .mapa-calor.md { min-width: 0; } .op .mapa-calor.md .cel { min-height: 32px; }

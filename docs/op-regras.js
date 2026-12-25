@@ -11,17 +11,17 @@ const OPCOES = {
   tipo_vitima: { 1: 'Cliente', 2: 'Atleta', 3: 'Staff', 4: 'Produção', 5: 'Outros' },
   tipo_ocorrencia: { 1: 'Clínico', 2: 'Trauma', 3: 'Psiquiátrico', 4: 'Obstétrico' },
   gravidade: { 1: 'Leve', 2: 'Moderado', 3: 'Severo' },
-  motivo_relancamento: { 1: 'Internet caiu antes de concluir', 2: 'Correção de erro no registro anterior', 99: 'Outro' },
 };
 // Títulos da ficha, para o arquivo exportado com rótulos
 const ROTULOS = {
-  record_id: 'ID do registro', id_atendimento: 'ID do atendimento', relancamento: 'Este registro substitui um lançamento anterior do mesmo atendimento?',
-  motivo_relancamento: 'Motivo do relançamento', dt_hr_coleta: 'Data e horário da coleta', unidade: 'Unidade de atendimento', local: 'Local do atendimento',
-  sexo: 'Sexo', dn: 'DN', idade: 'Idade', tipo_vitima: 'Tipo de vítima', tipo_ocorrencia: 'Tipo de ocorrência', gravidade: 'Gravidade da ocorrência',
+  record_id: 'ID do registro', data_evento: 'Data', local: 'Local', num_ocorrencia: 'Nº Ocorrência', horario: 'Horário', unidade: 'Unidade de atendimento',
+  sexo: 'Sexo', dn: 'Data de nascimento', idade: 'Idade (anos)', tipo_vitima: 'Tipo de vítima', tipo_ocorrencia: 'Tipo de ocorrência', gravidade: 'Gravidade da ocorrência',
   acidente_trabalho: 'Acidente de Trabalho', hipotese_diagnostica: 'Hipótese diagnóstica', recusa: 'Houve recusa de atendimento?',
   desfecho: 'Desfecho', atendimento_eventos_massa_complete: 'Complete?',
 };
-const OBRIGATORIOS = ['record_id', 'id_atendimento', 'relancamento', 'dt_hr_coleta', 'local', 'tipo_ocorrencia', 'gravidade'];
+const OBRIGATORIOS = ['record_id', 'data_evento', 'local', 'num_ocorrencia', 'horario', 'tipo_ocorrencia', 'gravidade'];
+// Datas da ficha (código no REDCap → dia)
+const DATAS = { 1: '2027-01-04', 2: '2027-01-05', 3: '2027-01-06' };
 
 function opcao(campo, v) {
   const t = String(v ?? '').trim();
@@ -48,6 +48,13 @@ function dataHora(v) {
   if (dt.getUTCMonth() !== me - 1 || dt.getUTCDate() !== d || h > 23 || mi > 59) return null;
   return dt.toISOString().slice(0, 19);
 }
+// Dia e horário da ficha. Sem horário, guarda 00:00:01, para não confundir com um atendimento à meia-noite.
+const SEM_HORA = '00:00:01';
+function quandoFoi(r) {
+  const v = String(r.data_evento ?? '').trim(), d = dataHora(DATAS[v] || v), h = String(r.horario ?? '').trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!d) return null;
+  return h && Number(h[1]) < 24 && Number(h[2]) < 60 ? `${d.slice(0, 10)}T${h[1].padStart(2, '0')}:${h[2]}:00` : d.slice(0, 10) + 'T' + SEM_HORA;
+}
 function idadeEm(nasc, quando) {
   const n = dataHora(nasc), q = dataHora(quando);
   if (!n || !q) return null;
@@ -56,14 +63,14 @@ function idadeEm(nasc, quando) {
 }
 // Uma linha do REDCap → uma ficha do sistema. A data de nascimento vira idade e não segue adiante.
 function normalizarFicha(r) {
-  const idade = String(r.idade ?? '').trim() !== '' ? Math.floor(Number(String(r.idade).replace(',', '.'))) : idadeEm(r.dn, r.dt_hr_coleta);
+  // A idade do REDCap é calculada na data em que a ficha é salva; com a data de nascimento, vale a idade no dia do evento
+  const quando = quandoFoi(r), noDia = idadeEm(r.dn, quando), idade = noDia != null ? noDia : String(r.idade ?? '').trim() !== '' ? Math.floor(Number(String(r.idade).replace(',', '.'))) : null;
   const loc = String(r.local ?? '').match(/\d+/);
   const comp = norm(r.atendimento_eventos_massa_complete);
   const tx = (v) => String(v ?? '').trim() || null;
   return {
-    registro: String(r.record_id ?? '').trim(), id_atendimento: tx(r.id_atendimento), relancamento: simNao(r.relancamento) === true,
-    motivo_relancamento: opcao('motivo_relancamento', r.motivo_relancamento), coletado_em: dataHora(r.dt_hr_coleta), unidade: opcao('unidade', r.unidade),
-    local_num: loc ? Number(loc[0]) : null, sexo: opcao('sexo', r.sexo), idade: idade >= 0 && idade <= 120 ? idade : null,
+    registro: String(r.record_id ?? '').trim(), id_atendimento: tx(r.num_ocorrencia), relancamento: false, motivo_relancamento: null, coletado_em: quando, unidade: opcao('unidade', r.unidade),
+    local_num: loc ? Number(loc[0]) : null, sexo: opcao('sexo', r.sexo), idade: idade != null && idade >= 0 && idade <= 120 ? idade : null,
     tipo_vitima: opcao('tipo_vitima', r.tipo_vitima), tipo_ocorrencia: opcao('tipo_ocorrencia', r.tipo_ocorrencia), gravidade: opcao('gravidade', r.gravidade),
     acidente_trabalho: simNao(r.acidente_trabalho), hipotese: tx(r.hipotese_diagnostica), recusa: simNao(r.recusa), desfecho: tx(r.desfecho),
     completa: !comp || comp === '2' || comp === 'complete' || comp === 'completo',
@@ -130,22 +137,25 @@ const FAIXAS = [['Lactente (menos de 2 anos)', 0, 2], ['Pré-escolar (2 a < 6 an
 const SEM_IDADE = 'Idade não informada';
 const faixa = (i) => (i == null ? SEM_IDADE : FAIXAS.find((f) => i >= f[1] && i < f[2])[0]);
 
-// "1-13", "1013" (zero perdido no Excel) e "01013" são o mesmo atendimento
-function idPadrao(s) {
-  const t = String(s ?? '').trim(), m = t.match(/^\D*(\d{1,2})\D+(\d{1,3})$/);
-  if (m) return m[1].padStart(2, '0') + m[2].padStart(3, '0');
-  const n = t.replace(/\D/g, '');
-  return n ? n.padStart(5, '0') : null;
+// "012" e "12" são o mesmo número de ocorrência
+function idPadrao(v) {
+  const n = String(v ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  return n || null;
 }
 const COMPARA = [['tipo_ocorrencia', 'Tipo'], ['hipotese', 'Hipótese'], ['sexo', 'Sexo'], ['idade', 'Idade'], ['local', 'Local'], ['unidade', 'Unidade'], ['gravidade', 'Gravidade'], ['tipo_vitima', 'Vítima']];
-const minutos = (f) => (f.coletado_em ? Date.parse(f.coletado_em + 'Z') / 60000 : NaN);
-const perto = (a, b, m) => Math.abs(minutos(a) - minutos(b)) <= m;
+// Campos que precisam ser todos iguais para suspeitar que o paciente é o mesmo
+const PACIENTE = ['sexo', 'idade', 'tipo_ocorrencia', 'gravidade', 'unidade', 'tipo_vitima', 'tema'];
+// Só compara horários quando as duas fichas têm; a diferença aceita é de 15 minutos
+const minutos = (f) => f.hora * 60 + Number(f.coletado_em.slice(14, 16));
+const horaPerto = (a, b) => a.hora == null || b.hora == null || Math.abs(minutos(a) - minutos(b)) <= 15;
+const mesmoPaciente = (a, b) => horaPerto(a, b) && a.sexo && a.idade != null && PACIENTE.every((k) => a[k] === b[k]);
 
-// Situações: valida, substituida, repetida, incompleta, fora
+// Situações: valida, repetida, incompleta, fora
 function limpar(fichas, decisoes, op) {
   const dec = Object.fromEntries((decisoes || []).map((d) => [d.chave, d.decisao]));
+  const comHora = (f) => !!f.coletado_em && f.coletado_em.slice(11, 19) !== SEM_HORA, temHora = fichas.some(comHora);
   const todas = fichas.map((f) => ({ ...f, id: idPadrao(f.id_atendimento), local: f.local_num ? 'Posto ' + f.local_num : null, tema: tema(f.hipotese), faixa: faixa(f.idade),
-    dia: f.coletado_em ? f.coletado_em.slice(0, 10) : null, hora: f.coletado_em ? Number(f.coletado_em.slice(11, 13)) : null, st: 'valida', conferir: false }))
+    dia: f.coletado_em ? f.coletado_em.slice(0, 10) : null, hora: comHora(f) ? Number(f.coletado_em.slice(11, 13)) : null, st: 'valida', conferir: false }))
     .sort((a, b) => a.registro.localeCompare(b.registro, 'pt-BR', { numeric: true }));
   const casos = [];
   const caso = (chave, titulo, texto, a, b, par) => casos.push({ chave, titulo, texto, a, b, par, decisao: dec[chave] || null });
@@ -153,48 +163,36 @@ function limpar(fichas, decisoes, op) {
     if (!f.tipo_ocorrencia && !f.gravidade) f.st = 'incompleta';
     else if (f.dia && (f.dia < op.data_inicio || f.dia > op.data_fim)) f.st = 'fora';
   });
-  // mesmo ID (na ordem em que chegaram ao REDCap)
-  const grupos = new Map();
-  todas.filter((f) => f.st === 'valida' && f.id).forEach((f) => grupos.set(f.id, [...(grupos.get(f.id) || []), f]));
-  grupos.forEach((g) => g.forEach((b, i) => {
+  const juntar = (l, chave) => { const g = new Map(); l.forEach((f) => { const k = chave(f); g.set(k, [...(g.get(k) || []), f]); }); return [...g.values()].filter((x) => x.length > 1); };
+  // mesmo número, no mesmo posto e no mesmo dia (na ordem em que chegaram ao REDCap)
+  juntar(todas.filter((f) => f.st === 'valida' && f.id && f.local_num && f.dia), (f) => [f.id, f.local_num, f.dia].join('|')).forEach((g) => g.forEach((b, i) => {
     const antes = g.slice(0, i).filter((x) => x.st === 'valida');
     if (!antes.length) return;
-    // Relançamento vale para o atendimento das últimas 12 horas; mais antigo que isso, o ID pode ter sido reutilizado
-    const longe = b.relancamento ? antes.filter((x) => minutos(b) - minutos(x) > 720) : [];
-    if (b.relancamento) {
-      antes.filter((x) => !longe.includes(x)).forEach((x) => { x.st = 'substituida'; x.por = b.registro; });
-      if (longe.length) caso(`id:${longe[longe.length - 1].registro}:${b.registro}`, 'Mesmo ID em dias diferentes', `O ID ${b.id} já tinha sido usado mais de 12 horas antes. Pode ser outro paciente.`, longe[longe.length - 1], b, true);
-      return;
-    }
-    if (antes.some((a) => perto(a, b, 10) && COMPARA.every(([k]) => a[k] === b[k]))) { b.st = 'repetida'; return; }
+    if (antes.some((a) => a.coletado_em === b.coletado_em && COMPARA.every(([k]) => a[k] === b[k]))) { b.st = 'repetida'; return; }
     const a = antes[antes.length - 1];
-    caso(`id:${a.registro}:${b.registro}`, 'Mesmo ID em fichas diferentes', `O ID ${b.id} foi usado mais de uma vez, sem marcar relançamento, e os dados não são iguais.`, a, b, true);
+    caso(`id:${a.registro}:${b.registro}`, 'Mesmo número em fichas diferentes', `A ocorrência nº ${b.id} aparece mais de uma vez no ${b.local}, no mesmo dia, e os dados não são iguais.`, a, b, true);
   }));
-  // Fichas que um relançamento já trocou saem da conferência
-  for (let i = casos.length - 1; i >= 0; i--) if (casos[i].a.st !== 'valida' || casos[i].b.st !== 'valida') casos.splice(i, 1);
   const vivas = todas.filter((f) => f.st === 'valida');
-  const ord = vivas.filter((f) => f.coletado_em).sort((a, b) => minutos(a) - minutos(b));
-  ord.forEach((a, i) => {
-    for (let j = i + 1; j < ord.length && perto(a, ord[j], 15); j++) {
-      const b = ord[j];
-      if (a.id !== b.id && a.local_num && a.local_num === b.local_num && a.sexo && a.sexo === b.sexo && a.idade != null && a.idade === b.idade && a.tipo_ocorrencia === b.tipo_ocorrencia && a.tema === b.tema) {
-        const m = Math.round(minutos(b) - minutos(a));
-        caso(`par:${a.registro}:${b.registro}`, 'Paciente parecido com outro ID', `Mesmo posto, sexo, idade, tipo e tema da hipótese, com ${m} ${m === 1 ? 'minuto' : 'minutos'} de diferença.`, a, b, true);
-      }
-    }
-  });
+  // mesmo número em outro posto ou dia: só chama atenção se o paciente também parecer o mesmo
+  juntar(vivas.filter((f) => f.id), (f) => f.id).forEach((g) => g.forEach((b, i) => {
+    const a = g.slice(0, i).reverse().find((x) => (x.local_num !== b.local_num || x.dia !== b.dia) && mesmoPaciente(x, b));
+    if (a) caso(`num:${a.registro}:${b.registro}`, 'Mesma ocorrência em outro posto ou dia', `A ocorrência nº ${b.id} aparece com o mesmo paciente, mas com posto ou data diferente. Pode ser erro ao marcar.`, a, b, true);
+  }));
+  // números diferentes, paciente igual em tudo
+  juntar(vivas.filter((f) => f.local_num && f.dia), (f) => [f.local_num, f.dia].join('|')).forEach((g) => g.forEach((b, i) => {
+    const a = g.slice(0, i).reverse().find((x) => x.id !== b.id && mesmoPaciente(x, b));
+    if (a) caso(`par:${a.registro}:${b.registro}`, 'Paciente igual com outro número', 'Mesmo posto e dia, horário próximo e os mesmos dados do paciente. O número pode ter sido digitado errado.', a, b, true);
+  }));
   vivas.forEach((f) => {
-    const falta = [[f.id, 'ID'], [f.coletado_em, 'data da coleta'], [f.local_num, 'local'], [f.tipo_ocorrencia, 'tipo de ocorrência'], [f.gravidade, 'gravidade']].filter(([v]) => !v).map(([, n]) => n);
+    const falta = [[f.id, 'nº da ocorrência'], [f.dia, 'data'], [!f.dia || !temHora || f.hora != null, 'horário'], [f.local_num, 'local'], [f.tipo_ocorrencia, 'tipo de ocorrência'], [f.gravidade, 'gravidade']].filter(([v]) => !v).map(([, n]) => n);
     if (falta.length) caso(`inc:${f.registro}`, 'Ficha incompleta', `Falta: ${falta.join(', ')}.`, null, f, false);
-    else if (Number(f.id.slice(0, -3)) !== f.local_num) caso(`loc:${f.registro}`, 'ID não combina com o local', `O ID ${f.id} indica o Posto ${Number(f.id.slice(0, -3))}, mas o local marcado foi o ${f.local}.`, null, f, false);
   });
   casos.forEach((c) => { if (c.decisao === 'nao_contar') c.b.st = c.par ? 'repetida' : 'incompleta'; });
   // Uma ficha já retirada por uma decisão não precisa de outra
   const abertos = casos.filter((c) => !c.decisao && c.b.st === 'valida' && (!c.a || c.a.st === 'valida'));
   abertos.forEach((c) => { c.b.conferir = true; if (c.a) c.a.conferir = true; });
   const n = (s) => todas.filter((f) => f.st === s).length;
-  return { todas, validas: todas.filter((f) => f.st === 'valida'), casos, abertos, substituidas: n('substituida'), repetidas: n('repetida'), incompletas: n('incompleta'), fora: n('fora'),
-    corrigidos: todas.filter((f) => f.id && f.id !== String(f.id_atendimento).trim()).length };
+  return { todas, validas: todas.filter((f) => f.st === 'valida'), casos, abertos, temHora, repetidas: n('repetida'), incompletas: n('incompleta'), fora: n('fora') };
 }
 raiz.OpRegras = { OPCOES, OBRIGATORIOS, ROTULOS, COMPARA, FAIXAS, SEM_IDADE, TEMAS, norm, normalizarFicha, lerCSV, fichasDoCSV, limpar, idPadrao, tema, faixa, dataHora, idadeEm };
 })(typeof window !== 'undefined' ? window : globalThis);
