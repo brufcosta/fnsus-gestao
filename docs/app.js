@@ -9,7 +9,7 @@ const dataHoraBR = (s) => (s ? new Date(s).toLocaleString('pt-BR', { dateStyle: 
 const hojeISO = () => new Date().toLocaleDateString('sv-SE');
 
 const ROTULOS = {
-  perfil: { admin: 'Administrador', diretor: 'Diretor(a)', coordenador: 'Coordenador(a)', profissional: 'Profissional' },
+  perfil: { admin: 'Administrador', leitor: 'Consulta geral', diretor: 'Diretor(a)', coordenador: 'Coordenador(a)', profissional: 'Profissional', op_editor: 'Operações: edição', op_leitor: 'Operações: consulta' },
   status: { a_fazer: 'Não iniciado', iniciada: 'Iniciado', em_andamento: 'Em andamento', aguardando: 'Aguardando terceiros', concluida: 'Concluído', cancelada: 'Cancelado', sem_status: 'Sem status' },
   prioridade: { baixa: 'Baixa', media: 'Média', alta: 'Alta', critica: 'Crítica' },
   tipoTarefa: { acao: 'Ação/Atividade', rotina: 'Rotina', tarefa: 'Tarefa', missao: 'Missão', projeto: 'Projeto' },
@@ -60,8 +60,11 @@ const etq = (classe, texto) => `<span class="etq ${esc(classe)}">${esc(texto)}</
 const barra = (p) => `<div class="barra" title="${p}%"><div style="width:${Math.max(0, Math.min(100, p || 0))}%"></div></div><span class="barra-txt">${p || 0}%</span>`;
 
 const S = { me: null, unidades: [], turnos: {}, usuarios: null, equipe: null };
-const ehGlobal = () => ['admin', 'diretor'].includes(S.me.perfil);
-const ehGestor = () => S.me.perfil !== 'profissional';
+// Acessos: "Consulta geral" vê tudo sem editar; "Operações" (edição ou consulta) só vê a área de Operações
+const soOperacoes = () => !!S.me && ['op_editor', 'op_leitor'].includes(S.me.perfil);
+const soLeitura = () => !!S.me && ['leitor', 'op_leitor'].includes(S.me.perfil);
+const ehGlobal = () => ['admin', 'diretor', 'leitor'].includes(S.me.perfil);
+const ehGestor = () => ['admin', 'diretor', 'coordenador', 'leitor'].includes(S.me.perfil);
 
 function aviso(msg, erro = false) {
   const a = $('#aviso');
@@ -124,6 +127,7 @@ function ligarPessoas(caixa) {
   });
 }
 function formulario(titulo, campos, valores = {}, opcoes = {}) {
+  if (S.me && soLeitura() && !opcoes.consulta) { aviso('Seu acesso é só de consulta.'); return Promise.resolve(null); }
   return new Promise((resolve) => {
     const caixa = $('#modal .modal-caixa');
     caixa.innerHTML = `<h2>${esc(titulo)}</h2>${opcoes.intro || ''}<form><div class="campos">${
@@ -258,18 +262,20 @@ const ICONES_MENU = {
   base: IC('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>'),
 };
 // Menu enxuto: cada item abre uma área; as telas relacionadas ficam em abas dentro dela
-const ADMIN_ABAS = () => [
+const ADMIN_ABAS = () => (soLeitura() ? [] : [
   ...(ehGestor() ? [['#/usuarios', 'Usuários e acessos']] : []),
   ...(S.me.perfil === 'admin' ? [['#/unidades', 'Núcleos, bases e feriados']] : []),
   ...(ehGlobal() ? [['#/importar', 'Importar planilhas'], ['#/auditoria', 'Auditoria']] : []),
-];
-// Operação em campo: aparece para quem tem acesso a alguma operação (o administrador vê sempre)
+]);
+// Operações: aparece para quem tem acesso a alguma missão (o administrador vê sempre)
 const temOperacao = () => S.me.perfil === 'admin' || (S.operacoes || []).length > 0;
-const SECOES = () => [
+// abas de uma missão: #/operacao/ID, #/operacao/ID/qualidade ...
+const abasMissao = (id) => { const b = `#/operacao/${id}`, ed = ['admin', 'diretor', 'op_editor'].includes(S.me.perfil);
+  return [[b, 'Atendimentos'], [b + '/qualidade', 'Qualidade dos dados'], ...(ed ? [[b + '/informe', 'Informe diário']] : []), [b + '/relatorio', 'Relatório'],
+    ...(['admin', 'op_editor'].includes(S.me.perfil) ? [[b + '/conexao', 'Conexão REDCap']] : [])]; };
+const SECOES = () => (soOperacoes() ? [] : [
   ['#/painel', [['#/painel', 'Visão geral'], ...(ehGestor() ? [['#/relatorio', 'Gerar relatório']] : [])]],
   ['#/eventos', [['#/eventos', 'Eventos'], ...(podeMissoes() ? [['#/eventos/criterios', 'Fontes e critérios']] : [])]],
-  ...(temOperacao() ? [['#/operacao', [['#/operacao', 'Atendimentos'], ['#/operacao/qualidade', 'Qualidade dos dados'], ['#/operacao/equipe', 'Equipe em campo'], ['#/operacao/registro', 'Registro do dia'], ['#/operacao/papel', 'Fichas em papel'],
-    ['#/operacao/relatorio', 'Relatório'], ...(S.me.perfil === 'admin' ? [['#/operacao/conexao', 'Conexão REDCap']] : [])]]] : []),
   ['#/agenda', [['#/agenda', 'Agenda FN-SUS']]],
   ['#/pautas', [['#/pautas', 'Pautas da Diretoria']]],
   ['#/tarefas', [['#/tarefas', 'Visão gerencial'], ['#/tarefas/atividades', 'Atividades'], ['#/tarefas/rotinas', 'Rotina']]],
@@ -278,22 +284,25 @@ const SECOES = () => [
   ['#/calendario', [['#/calendario', 'Visão gerencial'], ['#/escalas', 'Escala diária'], ['#/sobreaviso', 'Sobreaviso'], ['#/ferias', 'Férias e afastamentos']]],
   ['#/bases', [['#/bases', 'Bases Regionais'], ...NUCLEOS_MENU.map((sg) => unidadePorSigla(sg)).filter(Boolean).map((u) => [`#/nucleos/${u.id}`, u.sigla])]],
   ...(ADMIN_ABAS().length ? [[ADMIN_ABAS()[0][0], ADMIN_ABAS()]] : []),
-];
+]);
 // Seção e aba da rota atual (a aba de prefixo mais longo vence: #/eventos/criterios antes de #/eventos)
 function secaoDe(h) {
   let melhor = null;
   if (/^#\/rh\/\d+$/.test(h)) h = '#/rh/cadastro'; // a ficha fica na aba do cadastro
   if (/^#\/tarefas\/\d+$/.test(h)) h = '#/tarefas/atividades';
+  const mi = h.match(/^#\/operacao\/(\d+)(\/\w+)?$/);
+  if (mi) { const abas = abasMissao(mi[1]), aba = (abas.find(([hr]) => hr === h) || abas[0])[0]; return { menu: '#/operacao', abas, aba }; }
   for (const [menu, abas] of SECOES()) for (const [hr] of abas) {
     if ((h === hr || h.startsWith(hr + '/')) && (!melhor || hr.length > melhor.aba.length)) melhor = { menu, abas, aba: hr };
   }
   return melhor;
 }
-const MENU = () => [
+// Quem é só de Operações vê no menu apenas as próprias missões, pelo nome
+const MENU = () => (soOperacoes() ? [['Minhas missões'], ...(S.operacoes || []).map((o) => [`#/operacao/${o.id}`, o.nome, 'sobreaviso'])] : [
   ['Panorama'],
   ['#/painel', 'Visão geral', 'painel'],
   ['#/eventos', 'Eventos e alertas', 'mapa'],
-  ...(temOperacao() ? [['#/operacao', 'Operação em campo', 'sobreaviso']] : []),
+  ...(temOperacao() ? [['#/operacao', 'Operações', 'sobreaviso']] : []),
   ['#/agenda', 'Agenda FN-SUS', 'agenda'],
   ['Planejamento'],
   ['#/pautas', 'Pautas da Diretoria', 'pautas'],
@@ -305,7 +314,7 @@ const MENU = () => [
   ['Estrutura'],
   ['#/bases', 'Núcleos e Bases Regionais', 'base'],
   ...(ADMIN_ABAS().length ? [[ADMIN_ABAS()[0][0], 'Administração', 'usuarios']] : []),
-];
+]);
 function moldura() {
   const iniciais = (S.me.nome || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
   $('#app').innerHTML = `<div class="layout"><aside class="lateral">
@@ -347,8 +356,9 @@ const ROTAS = [
   [/^#\/eventos$/, telaEventos],
   [/^#\/eventos\/criterios$/, telaCriterios],
   [/^#\/eventos\/(\d+)$/, telaEvento],
-  [/^#\/operacao$/, (c) => telaOperacao(c)],
-  [/^#\/operacao\/(qualidade|equipe|papel|registro|relatorio|conexao)$/, telaOperacao],
+  [/^#\/operacao$/, (c) => telaMissoes(c)],
+  [/^#\/operacao\/(\d+)(?:\/(qualidade|informe|relatorio|conexao))?$/, (c, id, aba) => telaOperacao(c, id, aba || '')],
+  [/^#\/operacao\/(qualidade|equipe|papel|registro|relatorio|conexao)$/, () => { location.replace('#/operacao'); }],
   [/^#\/bases$/, telaBases],
   [/^#\/bases\/(\d+)$/, telaBase],
   [/^#\/nucleos\/(\d+)$/, telaNucleo],
@@ -365,9 +375,9 @@ async function navegar() {
   if (!S.me) return;
   const h = location.hash.split('?')[0] || INICIO();
   const sec = secaoDe(h);
-  $$('.lateral nav a').forEach((a) => { const hr = a.getAttribute('href'); a.classList.toggle('ativo', sec ? sec.menu === hr : h === hr || h.startsWith(hr + '/')); });
+  $$('.lateral nav a').forEach((a) => { const hr = a.getAttribute('href'); a.classList.toggle('ativo', (sec ? sec.menu === hr : false) || h === hr || h.startsWith(hr + '/')); });
   const r = ROTAS.find(([re]) => re.test(h));
-  if (!r) { location.hash = INICIO(); return; }
+  if (!r || (soOperacoes() && !/^#\/operacao/.test(h)) || (soLeitura() && /^#\/(usuarios|unidades|importar|auditoria)/.test(h))) { location.hash = INICIO(); return; }
   const ec = emConstrucao(h), bloqueada = ec && S.me.perfil !== 'admin';
   // Cada navegação desenha num quadro novo: uma tela que termina de carregar depois não sobrescreve a atual
   const tela = document.createElement('div');
@@ -391,6 +401,17 @@ async function navegar() {
     c.innerHTML = `<div class="cartao erro">${esc(e.message)}</div>`;
   }
   montarCabecalho(tela, c);
+  if (soLeitura()) somenteConsulta(tela);
+}
+// Acesso de consulta: esconde os botões que mudam dados (o banco também recusa qualquer gravação)
+const EDITA = /^\s*(\+|editar|excluir|remover|apagar|aprovar|reprovar|cancelar|concluir|salvar|alterar|incluir|inserir|lançar|escalar|criar|registrar|solicitar|nova|novo|trocar|bloquear|desbloquear|reativar|liberar|comentar|atualizar situação|mover|duplicar|importar|enviar|escolher arquivo|é repetida|são pacientes|contar|não contar|conferido|desfazer|gerar convite|ligar|desligar|ler agora)/i;
+function somenteConsulta(raiz) {
+  const passa = () => $$('button, a.botao, label.botao', raiz).forEach((b) => {
+    if (b.closest('.modal') || b.closest('nav.abas') || b.hasAttribute('data-consulta')) return;
+    if (EDITA.test(b.textContent)) b.classList.add('oculto-consulta');
+  });
+  passa();
+  if (!raiz.dataset.vigia) { raiz.dataset.vigia = '1'; new MutationObserver(passa).observe(raiz, { childList: true, subtree: true }); }
 }
 // O 1º bloco de título da tela vira a faixa azul; as abas da área entram logo abaixo do título
 function montarCabecalho(tela, c) {
@@ -501,7 +522,7 @@ const EM_CONSTRUCAO = [
   [/^#\/eventos/, 'Eventos e alertas', 'O acompanhamento de eventos e alertas está sendo preparado.'],
 ];
 // tela inicial: o administrador geral abre a Visão geral; os demais, Ações e atividades
-const INICIO = () => (S.me && S.me.perfil === 'admin' ? '#/painel' : '#/tarefas');
+const INICIO = () => (S.me && S.me.perfil === 'admin' ? '#/painel' : S.me && soOperacoes() ? ((S.operacoes || []).length === 1 ? `#/operacao/${S.operacoes[0].id}` : '#/operacao') : '#/tarefas');
 const emConstrucao = (h) => EM_CONSTRUCAO.find(([re]) => re.test(h)) || null;
 function telaEmConstrucao(c, [, titulo]) {
   c.innerHTML = `<div class="topo"><div><h1>${esc(titulo)}</h1></div></div>
@@ -1246,7 +1267,7 @@ async function telaProfissional(c, id) {
 
 // ---------- usuários ----------
 function perfisPermitidos() {
-  if (S.me.perfil === 'admin') return ['admin', 'diretor', 'coordenador', 'profissional'];
+  if (S.me.perfil === 'admin') return ['admin', 'leitor', 'op_editor', 'op_leitor', 'diretor', 'coordenador', 'profissional'];
   if (S.me.perfil === 'diretor') return ['diretor', 'coordenador', 'profissional'];
   return ['profissional'];
 }
@@ -1255,7 +1276,7 @@ async function camposUsuario(novo) {
   return [
     ...(novo ? [{ nome: 'email', rotulo: 'Login (e-mail institucional)', tipo: 'login', obrigatorio: true, largo: true, ajuda: 'Digite só a parte antes do @. Se a pessoa for de outro órgão, digite o e-mail inteiro.' }] : []),
     { nome: 'nome', rotulo: 'Nome', obrigatorio: true },
-    { nome: 'perfil', rotulo: 'Nível de acesso', tipo: 'select', obrigatorio: true, vazio: false, largo: true, ajuda: 'Administrador: tudo. Diretor(a): todas as unidades. Coordenador(a): a própria unidade. Profissional: suas atividades, escalas e férias.', opcoes: perfisPermitidos().map((p) => ({ value: p, label: ROTULOS.perfil[p] })) },
+    { nome: 'perfil', rotulo: 'Nível de acesso', tipo: 'select', obrigatorio: true, vazio: false, largo: true, ajuda: 'Administrador: vê e edita tudo. Consulta geral: vê tudo, sem editar. Operações: edição ou consulta só das missões liberadas na aba Conexão REDCap de cada missão. Diretor(a): todas as unidades. Coordenador(a): a própria unidade. Profissional: suas atividades, escalas e férias.', opcoes: perfisPermitidos().map((p) => ({ value: p, label: ROTULOS.perfil[p] })) },
     ...(S.me.perfil !== 'coordenador' ? [{ nome: 'unidade_id', rotulo: 'Unidade', tipo: 'select', opcoes: optUnidades() }] : []),
     { nome: 'profissional_id', rotulo: 'Vincular ao cadastro de RH', tipo: 'select', vazio: 'Sem vínculo', opcoes: profs.map((p) => ({ value: p.id, label: p.nome })) },
     ...(!novo ? [{ nome: 'ativo', rotulo: 'Situação do acesso', tipo: 'select', vazio: false, opcoes: [{ value: 1, label: 'Ativo' }, { value: 0, label: 'Bloqueado' }] }] : []),
@@ -1396,7 +1417,7 @@ function acharUnidade(texto) {
 const contar = (arr, f) => { const m = new Map(); arr.forEach((x) => { const k = f(x) || '(não informado)'; m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]); };
 const pct = (n, t) => (t ? (Math.round((n * 1000) / t) / 10).toLocaleString('pt-BR') + '%' : '—');
 const kpi = (valor, rotulo, alerta) => `<div class="cartao ${alerta ? 'alerta' : ''}"><div class="valor">${valor}</div><div class="rotulo">${rotulo}</div></div>`;
-const podeGerir = (unidadeId) => ehGlobal() || (S.me.perfil === 'coordenador' && S.me.unidade_id === unidadeId);
+const podeGerir = (unidadeId) => !soLeitura() && (ehGlobal() || (S.me.perfil === 'coordenador' && S.me.unidade_id === unidadeId));
 async function nomesPessoas() {
   if (!S.equipe) S.equipe = await D.equipeVisivel();
   return S.equipe;

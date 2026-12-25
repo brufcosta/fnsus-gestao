@@ -602,6 +602,15 @@ const D = {
       sb.from('op_registros').select('*, usuario:perfis(nome)').eq('operacao_id', id)]);
     return { op: ok(op), fichas: f, decisoes: ok(decisoes), registros: ok(registros) };
   },
+  async opCriar(d) {
+    const v = limpar(d, ['nome', 'tipologia', 'local', 'data_inicio', 'data_fim']);
+    if (v.data_fim < v.data_inicio) throw new ErroApi('O fim não pode ser antes do início');
+    return ok(await sb.from('operacoes').insert(v).select('id').single());
+  },
+  async opContagens(ids) {
+    const r = await Promise.all(ids.map(async (id) => [id, (await sb.from('op_fichas').select('registro', { count: 'exact', head: true }).eq('operacao_id', id)).count || 0]));
+    return Object.fromEntries(r);
+  },
   opEditar: async (id, d) => ok(await sb.from('operacoes').update(limpar(d, ['nome', 'tipologia', 'local', 'data_inicio', 'data_fim', 'api_ativa'])).eq('id', id)),
   opSincronizar: async (id, fichas, forcar) => ok(await sb.rpc('op_sincronizar', { p_op: id, p_fichas: fichas, p_origem: 'csv', p_forcar: !!forcar })),
   async opFichaPapel(id, ficha) {

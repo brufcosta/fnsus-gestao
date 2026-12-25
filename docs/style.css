@@ -1177,3 +1177,16 @@ body.escuro .aviso:not(.erro-aviso) { background: #e8eef8; color: #0f2557; }
 .cx-login input, .cx-login input:focus { border: 0 !important; box-shadow: none !important; outline: 0; background: transparent; flex: 1; min-width: 0; border-radius: 0; }
 .cx-login span { padding: 0 14px 0 4px; color: var(--cinza); font-size: .92rem; white-space: nowrap; } .cx-login.inteiro span { display: none; }
 .login .cx-login { background: #fff; border-color: #d9e1ec; } .login .cx-login input { color: #16213a; } .login .cx-login span { color: #5d6b82; }
+/* Operações: lista de missões */
+.pd-cards.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.missoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+a.missao { display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; border-radius: 16px; border: 1px solid var(--borda, #dde3ee); border-left: 5px solid var(--c);
+  background: var(--card, #fff); color: inherit; text-decoration: none; transition: box-shadow .15s, transform .15s; }
+a.missao:hover { box-shadow: 0 6px 22px rgba(15, 37, 87, .12); transform: translateY(-1px); }
+a.missao b { font-size: 1.15rem; }
+a.missao .sub { margin: 0; }
+a.missao .etq-sit { align-self: flex-start; font-size: .78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: color-mix(in srgb, var(--c) 70%, #000); background: color-mix(in srgb, var(--c) 20%, #fff); }
+a.missao .num { margin-top: 8px; color: var(--texto-suave, #5b6b86); }
+a.missao .num b { font-size: 1.05rem; color: var(--c); }
+.topo.faixa a.voltar { display: inline-block; font-size: .9rem; opacity: .85; margin-bottom: 4px; text-decoration: none; }
+.oculto-consulta { display: none !important; }

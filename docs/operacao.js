@@ -1,4 +1,4 @@
-// Operação em campo: fichas do REDCap, conferência, registro do dia e relatório
+// Operações: missões, fichas do REDCap, conferência, informe diário e relatório
 (function () {
 'use strict';
 const R = window.OpRegras;
@@ -16,10 +16,10 @@ const ESPECIAIS = { severos: ['severos', 'Gravidade severa', '#c9252d', (x) => x
 
 const novoFiltro = () => ({ local: '', gravidade: '', hora: '', tipo_ocorrencia: '', unidade: '', tipo_vitima: '', tema: '', idade: '', intervalo: '', sexo: '', especial: '' });
 let E = null; // estado da área (recomeça quando muda o usuário)
-let relogio = null;
+let relogio = null, missaoAtual = null;
 function estado() {
-  if (!E || E.usuario !== S.me.id) {
-    E = { usuario: S.me.id, dia: '', busca: '', verIdade: 'sexo', f: novoFiltro(), mais: 10, rasc: {}, sujo: new Set(), regDia: null, relDia: null, relNum: null, relLocal: null, blocos: new Set(BLOCOS.map((b) => b[0])) };
+  if (!E || E.usuario !== S.me.id || E.missao !== missaoAtual) {
+    E = { usuario: S.me.id, missao: missaoAtual, dia: '', busca: '', verIdade: 'sexo', f: novoFiltro(), mais: 10, rasc: {}, sujo: new Set(), regDia: null, relDia: null, relNum: null, relLocal: null, blocos: new Set(BLOCOS.map((b) => b[0])) };
   }
   return E;
 }
@@ -37,8 +37,11 @@ const regVazio = () => ({ efetivo: {}, entradas: 0, saidas: 0, previstas: [], te
 const efetivoDe = (r) => soma(PERFIS.map((p) => r.efetivo[p]));
 
 // ---------- dados ----------
-async function carregar() {
-  const op = (S.operacoes || [])[0];
+const opEdita = () => ['admin', 'diretor', 'op_editor'].includes(S.me.perfil);
+const opEnvia = () => ['admin', 'op_editor'].includes(S.me.perfil);
+const rotaM = (M) => `#/operacao/${M.op.id}`;
+async function carregar(id) {
+  const op = (S.operacoes || []).find((o) => String(o.id) === String(id));
   if (!op) return null;
   const d = await D.operacao(op.id);
   const limpo = R.limpar(d.fichas, d.decisoes, d.op);
@@ -64,7 +67,7 @@ function textoLeitura(M) {
   return `última leitura do REDCap em ${dataHoraBR(M.op.lido_em)}${M.op.lido_origem === 'csv' ? ' (arquivo enviado)' : ''}`;
 }
 const periodo = (M) => (M.dias.length === 1 ? dataBR(M.dias[0]) : `${dataBR(M.op.data_inicio)} a ${dataBR(M.op.data_fim)}`);
-const topo = (M, sub, botoes = '') => `<div class="topo topo-op nao-imprimir"><div><h1>Operação em campo: ${esc(M.op.nome)}</h1><p class="sub" data-sub>${esc(sub)}</p></div><div class="acoes">${botoes}</div></div>`;
+const topo = (M, sub, botoes = '') => `<div class="topo topo-op nao-imprimir"><div>${S.me.perfil.startsWith('op_') && (S.operacoes || []).length < 2 ? '' : '<a class="voltar" href="#/operacao">← Todas as missões</a>'}<h1>${esc(M.op.nome)}</h1><p class="sub" data-sub>${esc(sub)}</p></div><div class="acoes">${botoes}</div></div>`;
 const linha = (campo, v, n, max, cor, partes, extra) => {
   const at = campo && E.f[campo], sel = at === v;
   return `<div class="uo-linha ${campo ? '' : 'fixa'} ${sel ? 'sel' : ''} ${at && !sel ? 'apagado' : ''}"><button type="button" class="uo-nome" ${campo ? `data-k="${campo}" data-v="${esc(v)}"` : 'tabindex="-1"'} title="${esc(v)}">${esc(v)}</button>
@@ -134,15 +137,15 @@ function vAtendimentos(M) {
   const rot = { local: 'Local: ', gravidade: 'Gravidade: ', hora: 'Hora: ', tipo_ocorrencia: 'Tipo: ', unidade: 'Unidade: ', tipo_vitima: 'Vítima: ', tema: 'Hipótese: ', idade: 'Idade: ', intervalo: 'Idade: ', sexo: 'Sexo: ', especial: '' };
   const chips = Object.keys(E.f).filter((k) => E.f[k] !== '').map((k) => [k, rot[k] + (k === 'especial' ? ESPECIAIS[E.f[k]][1] : k === 'hora' ? E.f[k] + 'h' : k === 'idade' ? (E.f.idade === 'NI' ? 'não informada' : anos(Number(E.f.idade))) : k === 'intervalo' ? limites().join(' a ') + ' anos' : E.f[k])]);
   const ab = M.limpo.abertos.length;
-  const vazio = !M.validas.length ? `<div class="cartao"><h2>Ainda não há atendimentos</h2><p class="sub" style="margin:0">${S.me.perfil === 'admin'
-    ? 'Envie o arquivo do REDCap em <a href="#/operacao/conexao">Conexão REDCap</a>. Os gráficos aparecem em seguida.' : 'Os gráficos aparecem assim que as fichas do REDCap chegarem.'}</p></div>` : '';
+  const vazio = !M.validas.length ? `<div class="cartao"><h2>Ainda não há atendimentos</h2><p class="sub" style="margin:0">${opEnvia()
+    ? `Envie o arquivo do REDCap em <a href="${rotaM(M)}/conexao">Conexão REDCap</a>. Os gráficos aparecem em seguida.` : 'Os gráficos aparecem assim que as fichas do REDCap chegarem.'}</p></div>` : '';
   return `${M.op.api_ativa && Date.now() - new Date(M.op.lido_em).getTime() > 15 * 60000 ? `<p class="nota ruim" style="margin:0 0 18px">A leitura automática está atrasada: ${esc(textoLeitura(M))}. Os números podem estar desatualizados.</p>` : ''}
   ${M.limpo.fora ? `<p class="nota ruim" style="margin:0 0 18px">${nx(M.limpo.fora, 'ficha está fora', 'fichas estão fora')} das datas da operação (${periodo(M)}) e não ${M.limpo.fora === 1 ? 'entra' : 'entram'} na conta.</p>` : ''}${vazio}
   <div class="cartao aa-barra-filtros"><select data-dia aria-label="Dia"><option value="">${M.dias.length === 2 ? 'Os dois dias' : 'Todos os dias'}</option>${M.dias.map((d) => `<option value="${d}" ${E.dia === d ? 'selected' : ''}>${dm(d)}${d === M.hoje ? ' (hoje)' : ''}</option>`).join('')}</select>
     <input type="search" data-busca value="${esc(E.busca)}" placeholder="Buscar ID, hipótese, posto ou tipo…" aria-label="Buscar">
     <div class="de-ate"><span>Idade de</span><input type="number" min="0" max="120" data-de value="${E.f.intervalo.split('-')[0] || ''}" aria-label="Idade mínima"><span>a</span><input type="number" min="0" max="120" data-ate value="${E.f.intervalo.split('-')[1] || ''}" aria-label="Idade máxima"><span>anos</span></div></div>
   <div class="pd-cards cinco">${card('data-limpa', false, n, n === 1 ? 'atendimento' : 'atendimentos', 'já sem duplicidades', '#1a56b8')}${Object.entries(ESPECIAIS).map(([k, [t, , cor, fn]]) => { const q = base.filter(fn).length;
-    return card(`data-k="especial" data-v="${k}"`, E.f.especial === k, q, t, pct(q, n) + ' dos atendimentos', cor); }).join('')}${card('data-ir="#/operacao/qualidade"', false, ab, ab === 1 ? 'caso a conferir' : 'casos a conferir', 'ver Qualidade dos dados', '#c27a1a')}</div>
+    return card(`data-k="especial" data-v="${k}"`, E.f.especial === k, q, t, pct(q, n) + ' dos atendimentos', cor); }).join('')}${card(`data-ir="${rotaM(M)}/qualidade"`, false, ab, ab === 1 ? 'caso a conferir' : 'casos a conferir', 'ver Qualidade dos dados', '#c27a1a')}</div>
   <div class="par p21"><div class="cartao"><h2>Atendimentos por hora</h2><p class="sub">${series.map(([t], i) => leg(cores[i], t)).join(' ')}</p><div class="g-colunas h"><div class="g-eixo">${[maior, Math.round(maior / 2), 0].map((t) => `<span style="bottom:${(t / teto) * 100}%">${t}</span>`).join('')}</div>
     <div class="g-area" style="--n:${horas.length}">${horas.map(([h, v]) => `<div class="g-col ${E.f.hora !== '' && Number(E.f.hora) !== h ? 'apagado' : ''}" role="button" tabindex="0" aria-label="Filtrar ${h} horas" data-k="hora" data-v="${h}" data-tip="${h}h: ${series.map(([t], i) => `${v[i]} em ${t}`).join(', ')}"><div class="g-plot"><div class="dup">${
       v.map((q, i) => `<span class="g-c" style="height:${(q / teto) * 100}%;background:${cores[i]}"></span>`).join('')}</div></div><div class="g-x">${h}h</div></div>`).join('')}</div></div></div>
@@ -205,7 +208,7 @@ function vQualidade(M) {
   <div class="cartao"><h2>Casos a conferir</h2><p class="sub">O sistema não apaga na dúvida. Em amarelo, o que muda entre as fichas.</p>${q.abertos.map((c) => `<div class="caso"><h3>${esc(c.titulo)}</h3><p class="sub">${esc(c.texto)}</p>
     <div class="tabela-wrap"><table><thead><tr><th>Ficha</th><th>ID</th><th>Coleta</th>${C.map((k) => `<th>${k[1]}</th>`).join('')}</tr></thead><tbody>${[c.a, c.b].filter(Boolean).map((x) => { const o = c.a && (x === c.a ? c.b : c.a);
       return `<tr><td><b>nº ${esc(x.registro)}</b></td><td class="${o && o.id !== x.id ? 'dif' : ''}">${esc(x.id || '—')}</td><td>${x.dia ? `${dm(x.dia)}, ${hm(x.coletado_em)}` : '—'}</td>${C.map(([k]) => `<td class="${o && o[k] !== x[k] ? 'dif' : ''}">${esc(val(x, k))}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>
-    <div class="acoes">${(c.par ? [['nao_contar', 'É repetida: contar só uma'], ['contar', 'São pacientes diferentes']] : c.chave.startsWith('loc') ? [['contar', 'Conferido: vale o local marcado']] : [['contar', 'Contar assim mesmo'], ['nao_contar', 'Não contar']]).map(([d, t], i) =>
+    <div class="acoes">${!opEdita() ? '' : (c.par ? [['nao_contar', 'É repetida: contar só uma'], ['contar', 'São pacientes diferentes']] : c.chave.startsWith('loc') ? [['contar', 'Conferido: vale o local marcado']] : [['contar', 'Contar assim mesmo'], ['nao_contar', 'Não contar']]).map(([d, t], i) =>
       `<button type="button" class="${i ? 'sec ' : ''}peq" data-caso="${esc(c.chave)}" data-decisao="${d}">${t}</button>`).join('')}</div></div>`).join('') || (q.todas.length ? '<p class="nota">Tudo conferido. O relatório pode sair como definitivo.</p>' : '<p class="vazio">Nenhuma ficha recebida ainda.</p>')}
   ${decididos.length ? `<h2 class="seg-tit">Decisões registradas</h2><ul class="leit">${decididos.map((c) => `<li>Ficha nº ${esc(c.b.registro)} (ID ${esc(c.b.id || '—')}): ${TXT[c.chave.split(':')[0]][c.decisao]}.${quem(c)} <button type="button" class="sec peq" data-desfaz="${esc(c.chave)}">Desfazer</button></li>`).join('')}</ul>` : ''}</div>
   <div class="cartao"><h2>Regras automáticas</h2><p class="sub">Rodam a cada leitura. A ficha original nunca é alterada no REDCap.</p><div class="tabela-wrap"><table><thead><tr><th>Situação</th><th>O que o sistema faz</th><th>Agora</th></tr></thead><tbody>${
@@ -219,12 +222,12 @@ function vEquipe(M) {
     [as ? dec(at / as) : '—', 'atendimentos por profissional', 'médicos, enfermeiros e técnicos, ' + quando, '#7b61c9']];
   const max = Math.max(1, ...PERFIS.map((p) => Number(r.efetivo[p]) || 0));
   return `${M.regs[d] ? '' : `<p class="nota ruim" style="margin:0 0 18px">O registro de ${dataBR(d)} ainda não foi preenchido.</p>`}<div class="pd-cards">${cards.map(([n, t, s, c]) => `<div class="cartao aa-at estatico" style="--c:${c}"><b>${n}</b><span>${t}</span><small>${s}</small></div>`).join('')}</div>
-  <div class="par lar"><div class="cartao"><h2>Efetivo por perfil de atuação</h2><p class="sub">Registro do dia ${dataBR(d)}.</p>${PERFIS.map((p) => [p.replace(/.*\((\w+)\)/, '$1'), Number(r.efetivo[p]) || 0]).sort((a, b) => b[1] - a[1]).map(([p, n]) => linha('', p, n, max, '#2f80e2')).join('')}</div>
+  <div class="par lar"><div class="cartao"><h2>Efetivo por perfil de atuação</h2><p class="sub">Informe diário de ${dataBR(d)}.</p>${PERFIS.map((p) => [p.replace(/.*\((\w+)\)/, '$1'), Number(r.efetivo[p]) || 0]).sort((a, b) => b[1] - a[1]).map(([p, n]) => linha('', p, n, max, '#2f80e2')).join('')}</div>
   <div class="cartao"><h2>Composição das equipes</h2><p style="white-space:pre-line">${esc(r.textos.composicao || 'Não informada.')}</p><h2 class="seg-tit">Entradas e saídas previstas</h2><div class="tabela-wrap"><table><thead><tr><th>Data ida</th><th>Data partida</th><th>Profissionais</th></tr></thead><tbody>${
     r.previstas.map((p) => `<tr><td>${dataBR(p.ida)}</td><td>${dataBR(p.partida)}</td><td>${esc(p.n)}</td></tr>`).join('') || '<tr><td colspan="3" class="vazio">Nada previsto.</td></tr>'}</tbody></table></div></div></div>`;
 }
 
-// ---------- Registro do dia ----------
+// ---------- Informe diário (preenchido pela equipe) ----------
 function vRegistro(M) {
   const d = E.regDia, r = rascunho(M, d), ant = M.regs[addDias(d, -1)];
   return `<div class="cartao aa-barra-filtros"><select data-regdia aria-label="Dia do registro">${M.dias.map((x) => `<option value="${x}" ${x === d ? 'selected' : ''}>${dataBR(x)}${x === M.hoje ? ' (hoje)' : ''}</option>`).join('')}</select>
@@ -270,16 +273,18 @@ const CAMPOS_FICHA = [['ID do atendimento', 'id_atendimento', 'Identifica e remo
   ['Tipo, gravidade e acidente de trabalho', 'tipo_ocorrencia, gravidade, acidente_trabalho', 'Gráficos e cartões', 1], ['Hipótese diagnóstica', 'hipotese_diagnostica', 'Guardada como digitada e agrupada por tema', 1], ['Houve recusa?', 'recusa', 'Só o Sim ou Não', 1],
   ['Textos do termo e assinaturas', 'recusa_necessidade, recusa_aceitar, recusa_termo, recusa_assinatura', 'Ficam só no REDCap', 0]];
 function vConexao(M) {
-  const ativa = M.op.api_ativa, livres = (M.usuarios || []).filter((u) => u.ativo && !['admin', 'diretor'].includes(u.perfil) && !M.acessos.some((a) => a.usuario_id === u.id));
-  return `<div class="par"><div class="cartao"><span class="etq ${ativa ? 'concluida' : 'media'}">${ativa ? 'Ligada' : 'Aguardando a liberação da API'}</span><h2 class="seg-tit">Leitura automática</h2><p>O servidor lê o REDCap de tempos em tempos e atualiza o painel. A chave fica guardada no servidor, fora da tela e do GitHub.</p>
-      ${ativa ? '<div class="acoes"><button type="button" data-lerapi>Ler agora</button><button type="button" class="sec" data-desliga>Desligar</button></div>' : '<p class="sub" style="margin:0">Depende da chave que a sua empresa vai liberar. Enquanto isso, use o envio de arquivo.</p><div class="acoes" style="margin-top:14px"><button type="button" class="sec" data-lerapi>Testar e ligar</button></div>'}</div>
+  const ativa = M.op.api_ativa, livres = (M.usuarios || []).filter((u) => u.ativo && !['admin', 'diretor'].includes(u.perfil) && !(M.acessos || []).some((a) => a.usuario_id === u.id));
+  const adm = S.me.perfil === 'admin';
+  const html = `<div class="par"><!--adm--><div class="cartao"><span class="etq ${ativa ? 'concluida' : 'media'}">${ativa ? 'Ligada' : 'Aguardando a liberação da API'}</span><h2 class="seg-tit">Leitura automática</h2><p>O servidor lê o REDCap de tempos em tempos e atualiza o painel. A chave fica guardada no servidor, fora da tela e do GitHub.</p>
+      ${ativa ? '<div class="acoes"><button type="button" data-lerapi>Ler agora</button><button type="button" class="sec" data-desliga>Desligar</button></div>' : '<p class="sub" style="margin:0">Depende da chave que a sua empresa vai liberar. Enquanto isso, use o envio de arquivo.</p><div class="acoes" style="margin-top:14px"><button type="button" class="sec" data-lerapi>Testar e ligar</button></div>'}</div><!--/adm-->
     <div class="cartao"><span class="etq concluida">Funciona agora</span><h2 class="seg-tit">Enviar o arquivo do REDCap</h2><p>No REDCap, exporte todas as fichas em CSV e escolha o arquivo aqui. Cada envio substitui o anterior, então envie sempre a exportação completa.</p>
       <label class="botao" for="op-csv">Escolher arquivo CSV</label><input id="op-csv" class="escondido" type="file" accept=".csv,text/csv" data-arquivo><p class="sub" style="margin:12px 0 0">Situação: ${esc(textoLeitura(M))}. Data de nascimento e assinaturas não saem do seu computador.</p></div></div>
-  <div class="par"><div class="cartao"><h2>Dados da operação</h2><p class="sub">Só entram na conta as fichas coletadas nestas datas.</p><div class="tabela-wrap"><table><tbody>${[['Nome', M.op.nome], ['Tipologia', M.op.tipologia || '—'], ['Local', M.op.local || 'A confirmar'], ['Datas', periodo(M)]].map(([a, b]) => `<tr><td><b>${a}</b></td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div>
+  <!--adm--><div class="par"><div class="cartao"><h2>Dados da operação</h2><p class="sub">Só entram na conta as fichas coletadas nestas datas.</p><div class="tabela-wrap"><table><tbody>${[['Nome', M.op.nome], ['Tipologia', M.op.tipologia || '—'], ['Local', M.op.local || 'A confirmar'], ['Datas', periodo(M)]].map(([a, b]) => `<tr><td><b>${a}</b></td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div>
       <div class="acoes" style="margin-top:14px"><button type="button" class="sec" data-editaop>Alterar</button>${M.limpo.todas.length ? '<button type="button" class="sec" data-zerar>Apagar as fichas de teste</button>' : ''}</div></div>
-    <div class="cartao"><h2>Quem pode ver e preencher</h2><p class="sub">Administração e Direção já têm acesso. Inclua aqui quem vai trabalhar na operação.</p><ul class="leit">${M.acessos.map((a) => { const u = M.usuarios.find((x) => x.id === a.usuario_id); return `<li>${esc(u ? u.nome : 'Usuário')} <button type="button" class="sec peq" data-tiraacesso="${a.usuario_id}">Retirar</button></li>`; }).join('') || '<li class="sub">Ninguém incluído ainda.</li>'}</ul>
-      ${livres.length ? `<div class="add-acesso"><select data-novo aria-label="Usuário">${livres.map((u) => `<option value="${u.id}">${esc(u.nome)}</option>`).join('')}</select><button type="button" class="sec" data-daacesso>Incluir</button></div>` : '<p class="sub" style="margin:0">Não há outros usuários para incluir.</p>'}</div></div>
+    <div class="cartao"><h2>Quem pode ver e preencher</h2><p class="sub">Administração e Direção já têm acesso. Inclua aqui quem vai trabalhar na operação.</p><ul class="leit">${(M.acessos || []).map((a) => { const u = M.usuarios.find((x) => x.id === a.usuario_id); return `<li>${esc(u ? u.nome : 'Usuário')} <button type="button" class="sec peq" data-tiraacesso="${a.usuario_id}">Retirar</button></li>`; }).join('') || '<li class="sub">Ninguém incluído ainda.</li>'}</ul>
+      ${livres.length ? `<div class="add-acesso"><select data-novo aria-label="Usuário">${livres.map((u) => `<option value="${u.id}">${esc(u.nome)}</option>`).join('')}</select><button type="button" class="sec" data-daacesso>Incluir</button></div>` : '<p class="sub" style="margin:0">Não há outros usuários para incluir.</p>'}</div></div><!--/adm-->
   <div class="cartao"><h2>Campos da sua ficha</h2><div class="tabela-wrap"><table class="campos-ficha"><thead><tr><th>Na ficha</th><th>Campo</th><th>No sistema</th></tr></thead><tbody>${CAMPOS_FICHA.map(([a, b, c, d]) => `<tr><td><b>${a}</b></td><td>${b}</td><td><span class="etq ${['alta', 'concluida', 'media'][d]}">${c}</span></td></tr>`).join('')}</tbody></table></div></div>`;
+  return adm ? html : html.replace(/<!--adm-->[\s\S]*?<!--\/adm-->/g, '');
 }
 // Envia o conjunto de fichas; se vier bem menos que antes, pede confirmação
 async function sincronizar(fn) {
@@ -294,8 +299,8 @@ const resumoLeitura = (r) => `Leitura concluída: ${nx(r.total, 'ficha', 'fichas
 
 // ---------- Relatório ----------
 const BLOCOS = [['atend', 'Atendimentos por local e hora', 'REDCap'], ['tipo', 'Tipo, gravidade e unidade', 'REDCap'], ['perfil', 'Perfil dos pacientes', 'REDCap'], ['hip', 'Hipóteses diagnósticas', 'REDCap'], ['rec', 'Recusas e acidentes de trabalho', 'REDCap'],
-  ['agenda', 'Agenda descritiva', 'Registro do dia'], ['articulacoes', 'Articulações e Pactuações', 'Registro do dia'], ['logistica', 'Logística e suprimentos', 'Registro do dia'], ['comunicacao', 'Comunicação', 'Registro do dia'], ['efetivo', 'Efetivo atual', 'Registro do dia'],
-  ['mov', 'Entradas e saídas de equipe', 'Registro do dia'], ['recursos', 'Recursos críticos', 'Registro do dia'], ['desafios', 'Desafios encontrados', 'Registro do dia'], ['encaminhamentos', 'Encaminhamentos', 'Registro do dia']];
+  ['agenda', 'Agenda descritiva', 'Informe diário'], ['articulacoes', 'Articulações e Pactuações', 'Informe diário'], ['logistica', 'Logística e suprimentos', 'Informe diário'], ['comunicacao', 'Comunicação', 'Informe diário'], ['efetivo', 'Efetivo atual', 'Informe diário'],
+  ['mov', 'Entradas e saídas de equipe', 'Informe diário'], ['recursos', 'Recursos críticos', 'Informe diário'], ['desafios', 'Desafios encontrados', 'Informe diário'], ['encaminhamentos', 'Encaminhamentos', 'Informe diário']];
 const numeroDe = (M, d) => String(M.dias.indexOf(d) + 1).padStart(2, '0');
 function vRelatorio(M) {
   return `<div class="rel-layout"><aside class="cartao rel-opcoes nao-imprimir"><div class="campo"><label for="op-rn">Informe nº</label><input id="op-rn" data-relnum value="${esc(E.relNum ?? (E.relDia ? numeroDe(M, E.relDia) : ''))}"></div>
@@ -382,7 +387,7 @@ function montarRelatorio(M) {
     }
   }
   let jaF2 = false;
-  const f2 = () => { if (!jaF2) um(`<div class="ft ft2" data-cola><div>FONTE 2 · Registro do dia, preenchido pela equipe em campo${co ? ` (${dataBR(d)})` : ''}</div></div>`); jaF2 = true; };
+  const f2 = () => { if (!jaF2) um(`<div class="ft ft2" data-cola><div>FONTE 2 · Informe diário, preenchido pela equipe em campo${co ? ` (${dataBR(d)})` : ''}</div></div>`); jaF2 = true; };
   temTexto.forEach((a) => { f2(); h3(++k, TEXTOS.find((x) => x[0] === a)[1]); livre(r.textos[a]); });
   k = 0;
   const temEf = sel.has('efetivo') && efetivoDe(r) > 0, temMov = sel.has('mov') && dias.some((x) => M.regs[x]), temRec = sel.has('recursos') && pedacos(r.textos.recursos).length;
@@ -425,22 +430,24 @@ function paginar(M, c) {
 }
 
 // ---------- tela ----------
-const TELAS = { '': [vAtendimentos], qualidade: [vQualidade, 'O que o sistema limpou sozinho e o que precisa de uma decisão'], equipe: [vEquipe, 'Quem está na operação, a partir do Registro do dia'],
-  papel: [vPapel, 'Reserva para digitar fichas em papel, se o REDCap falhar'], registro: [vRegistro, 'Preenchido uma vez por dia, com os mesmos tópicos do Informe Diário'], relatorio: [vRelatorio, 'Informe montado com as fichas e o Registro do dia'], conexao: [vConexao, 'Só o administrador vê esta aba'] };
-const BOTOES = { '': '<button type="button" data-atualiza>Atualizar agora</button><button type="button" class="sec" data-csv>Exportar CSV</button>', equipe: '<a class="botao" href="#/operacao/registro">Preencher registro do dia</a>',
-  registro: '<button type="button" data-salva="1">Salvar e concluir</button><button type="button" class="sec" data-salva="">Salvar rascunho</button>', relatorio: '<button type="button" data-pdf>Imprimir / Salvar PDF</button>' };
+const TELAS = { '': [vAtendimentos], qualidade: [vQualidade, 'O que o sistema limpou sozinho e o que precisa de uma decisão'],
+  informe: [vRegistro, 'Preenchido uma vez por dia pela equipe: efetivo, movimentação e os tópicos do informe'], relatorio: [vRelatorio, 'Informe montado com as fichas e o informe diário da equipe'],
+  conexao: [vConexao, 'Envio das fichas do REDCap'] };
+const BOTOES = { '': '<button type="button" data-atualiza data-consulta>Atualizar agora</button><button type="button" class="sec" data-csv>Exportar CSV</button>',
+  informe: '<button type="button" data-salva="1">Salvar e concluir</button><button type="button" class="sec" data-salva="">Salvar rascunho</button>', relatorio: '<button type="button" data-pdf>Imprimir / Salvar PDF</button>' };
 
-async function telaOperacao(c, aba = '') {
+async function telaOperacao(c, id, aba = '') {
   clearInterval(relogio);
+  missaoAtual = String(id);
   if (S.operacoes === null) {
-    c.innerHTML = `<div class="topo"><div><h1>Operação em campo</h1></div></div><div class="cartao"><h2>Falta atualizar o banco de dados</h2><p style="margin:0">Rode a atualização 09 no Supabase e entre de novo no sistema.</p></div>`;
+    c.innerHTML = `<div class="topo"><div><h1>Operações</h1></div></div><div class="cartao"><h2>Falta atualizar o banco de dados</h2><p style="margin:0">Rode a atualização 09 no Supabase e entre de novo no sistema.</p></div>`;
     return;
   }
-  if (aba === 'conexao' && S.me.perfil !== 'admin') { location.replace('#/operacao'); return; }
+  if ((aba === 'conexao' && !opEnvia()) || (aba === 'informe' && !opEdita())) { location.replace(`#/operacao/${id}`); return; }
   estado();
-  let M = await carregar();
-  if (!M) { c.innerHTML = '<div class="topo"><div><h1>Operação em campo</h1></div></div><div class="cartao vazio">Você não tem acesso a nenhuma operação.</div>'; return; }
-  const extras = async () => { if (aba === 'conexao') { M.acessos = await D.opAcessos(M.op.id); M.usuarios = await D.usuarios(); } };
+  let M = await carregar(id);
+  if (!M) { location.replace('#/operacao'); return; }
+  const extras = async () => { if (aba === 'conexao' && S.me.perfil === 'admin') { M.acessos = await D.opAcessos(M.op.id); M.usuarios = await D.usuarios(); } };
   await extras();
   if (!M.dias.includes(E.regDia)) E.regDia = M.ref;
   if (E.relDia !== '' && !M.dias.includes(E.relDia)) E.relDia = M.ref;
@@ -449,18 +456,18 @@ async function telaOperacao(c, aba = '') {
   c.innerHTML = topo(M, sub || `${periodo(M)} · ${textoLeitura(M)}`, BOTOES[aba]) + '<div class="op" data-corpo></div>';
   const corpo = $('[data-corpo]', c);
   const viva = () => c.isConnected;
-  const contador = () => { const a = document.querySelector('.abas a[href="#/operacao/qualidade"]'); if (a) a.textContent = 'Qualidade dos dados' + (M.limpo.abertos.length ? ` (${M.limpo.abertos.length})` : ''); };
+  const contador = () => { const a = document.querySelector(`.abas a[href="${rotaM(M)}/qualidade"]`); if (a) a.textContent = 'Qualidade dos dados' + (M.limpo.abertos.length ? ` (${M.limpo.abertos.length})` : ''); };
   const desenhar = () => {
     const y = scrollY;
     corpo.innerHTML = ver(M);
-    if (aba === 'registro') conferirRegistro(M, corpo);
+    if (aba === 'informe') conferirRegistro(M, corpo);
     if (aba === 'relatorio') requestAnimationFrame(() => paginar(M, corpo));
     if (!aba) $('[data-sub]', c).textContent = `${periodo(M)} · ${textoLeitura(M)}`;
     contador();
     G.ligarDicas(corpo);
     if (viva()) scrollTo(0, y);
   };
-  const recarregar = async () => { const n = await carregar(); if (!n) return; const guarda = { acessos: M.acessos, usuarios: M.usuarios }; M = Object.assign(n, guarda); await extras(); if (viva()) desenhar(); };
+  const recarregar = async () => { const n = await carregar(id); if (!n) return; const guarda = { acessos: M.acessos, usuarios: M.usuarios }; M = Object.assign(n, guarda); await extras(); if (viva()) desenhar(); };
   desenhar();
   requestAnimationFrame(contador);
 
@@ -479,7 +486,7 @@ async function telaOperacao(c, aba = '') {
     await D.opSalvarRegistro(M.op.id, dia, limpo);
     E.sujo.delete(dia);
     await recarregar();
-    aviso(concluir ? 'Registro concluído. O relatório já está atualizado.' : 'Rascunho salvo.');
+    aviso(concluir ? 'Informe diário concluído. O relatório já está atualizado.' : 'Rascunho salvo.');
   };
   const acoes = {
     k: (d) => { E.f[d.k] = String(E.f[d.k]) === d.v ? '' : d.v; desenhar(); },
@@ -564,4 +571,43 @@ async function telaOperacao(c, aba = '') {
 }
 addEventListener('beforeunload', (e) => { if (S.me && E && E.usuario === S.me.id && (E.sujo.size || (E.papel && Object.values(E.papel).some((v) => v !== '')))) e.preventDefault(); });
 window.telaOperacao = telaOperacao;
+
+// ---------- Lista de missões ----------
+const situacaoMissao = (o, hoje) => (hoje < o.data_inicio ? ['Em preparação', '#e3a33b'] : hoje > o.data_fim ? ['Encerrada', '#8a96a8'] : ['Em andamento', '#00a383']);
+async function telaMissoes(c) {
+  clearInterval(relogio);
+  if (S.operacoes === null) { c.innerHTML = '<div class="topo"><div><h1>Operações</h1></div></div><div class="cartao"><h2>Falta atualizar o banco de dados</h2></div>'; return; }
+  const lista = S.operacoes || [], hoje = hojeISO(), q = qs(), st = q.get('situacao') || '';
+  if (S.me.perfil.startsWith('op_') && lista.length === 1) { location.replace(`#/operacao/${lista[0].id}`); return; }
+  const contagem = await D.opContagens(lista.map((o) => o.id)).catch(() => ({}));
+  const comSit = lista.map((o) => ({ ...o, sit: situacaoMissao(o, hoje) }));
+  const vis = comSit.filter((o) => !st || o.sit[0] === st);
+  const CARDS = [['Em andamento', '#00a383'], ['Em preparação', '#e3a33b'], ['Encerrada', '#8a96a8']];
+  c.innerHTML = `<div class="topo"><div><h1>Operações</h1><p class="sub">Missões da FN-SUS: atendimentos, qualidade dos dados, informe diário e relatório</p></div>
+    ${S.me.perfil === 'admin' ? '<div class="acoes"><button data-nova>+ Nova missão</button></div>' : ''}</div>
+  <div class="pd-cards tres">${CARDS.map(([t, cor]) => { const n = comSit.filter((o) => o.sit[0] === t).length;
+    return `<button class="cartao aa-at ${st === t ? 'sel' : ''}" data-st="${t}" style="--c:${cor}"><b>${n}</b><span>${n === 1 ? 'missão' : 'missões'} ${t.toLowerCase().replace('encerrada', n === 1 ? 'encerrada' : 'encerradas')}</span></button>`; }).join('')}</div>
+  <div class="cartao aa-lista"><div class="aa-cab"><h2>${vis.length} ${vis.length === 1 ? 'missão' : 'missões'}</h2>
+    ${st ? `<button class="chip-filtro" data-tira>${esc(st)} <span aria-hidden="true">✕</span></button>` : ''}</div>
+  ${vis.length ? `<div class="missoes">${vis.map((o) => `<a class="missao" href="#/operacao/${o.id}" style="--c:${o.sit[1]}">
+      <span class="etq-sit">${o.sit[0]}</span><b>${esc(o.nome)}</b>
+      <span class="sub">${esc([o.tipologia, o.local].filter(Boolean).join(' · ') || 'Tipologia e local a definir')}</span>
+      <span class="sub">${dataBR(o.data_inicio)}${o.data_fim !== o.data_inicio ? ' a ' + dataBR(o.data_fim) : ''}</span>
+      <span class="num"><b>${contagem[o.id] ?? '—'}</b> ${contagem[o.id] === 1 ? 'ficha recebida' : 'fichas recebidas'}</span></a>`).join('')}</div>`
+    : `<p class="vazio">${lista.length ? 'Nenhuma missão nesta situação.' : 'Nenhuma missão liberada para você.'}</p>`}</div>`;
+  $$('[data-st]', c).forEach((b) => (b.onclick = () => setQs({ situacao: st === b.dataset.st ? '' : b.dataset.st })));
+  const t = $('[data-tira]', c); if (t) t.onclick = () => setQs({ situacao: '' });
+  const n = $('[data-nova]', c);
+  if (n) n.onclick = tentar(async () => {
+    const r = await formulario('Nova missão', [
+      { nome: 'nome', rotulo: 'Nome da missão', obrigatorio: true, largo: true },
+      { nome: 'tipologia', rotulo: 'Tipologia', ajuda: 'Ex.: evento de massa, desastre, desassistência' },
+      { nome: 'local', rotulo: 'Local' },
+      { nome: 'data_inicio', rotulo: 'Início', tipo: 'date', obrigatorio: true },
+      { nome: 'data_fim', rotulo: 'Fim', tipo: 'date', obrigatorio: true, ajuda: 'Até 60 dias depois do início' },
+    ], {}, { botao: 'Criar missão', enviar: (d) => D.opCriar(d) });
+    if (r) { S.operacoes = await D.operacoes(); aviso('Missão criada'); location.hash = `#/operacao/${r.id}`; }
+  });
+}
+window.telaMissoes = telaMissoes;
 })();
