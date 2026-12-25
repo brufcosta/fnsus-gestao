@@ -1128,3 +1128,45 @@ body.escuro .op .g-c b, body.escuro .op .g-x { color:var(--cinza); }
 /* mensagem de aviso legível no modo escuro */
 body.escuro .aviso:not(.erro-aviso) { background: #e8eef8; color: #0f2557; }
 .op button.aa-at:hover { background: color-mix(in srgb, var(--c) 18%, var(--card)); color: var(--texto); }
+/* Painel da operação: idade exata, cruzamentos e fichas em papel */
+.op .par.p21 { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+.op .par > div:not(.cartao) > .cartao { margin: 0 0 18px; } .op .par > div:not(.cartao) > .cartao:last-child { margin: 0; }
+.op .rolar { overflow-x: auto; }
+.op .de-ate { display: flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--cinza); } .op .de-ate input { width: 68px; text-align: center; }
+.op .ida-cab { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; } .op .ida-cab h2 { margin: 0 0 4px; } .op .ida-cab .sub { margin: 0; }
+.op .troca { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--azul-claro); align-self: start; }
+.op .troca button { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 999px; font-size: .86rem; font-weight: 600; color: var(--azul); }
+.op .troca button.sel { background: var(--card); box-shadow: 0 1px 4px rgba(15,37,87,.18); color: var(--texto); } .op .troca button:focus-visible { outline: 2px solid var(--azul); }
+.op .ida-num { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.op .ida-num > * { all: unset; box-sizing: border-box; min-width: 0; display: block; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--borda); font-size: .84rem; color: var(--cinza); }
+.op .ida-num b { font: 700 1.45rem/1.2 Raleway, sans-serif; font-variant-numeric: lining-nums; color: var(--texto); display: inline-block; margin-right: 6px; } .op .ida-num span, .op .ida-num .leg-q { margin-left: 0; } .op .ida-num span { display: block; }
+.op .ida-num button { cursor: pointer; } .op .ida-num button b { display: block; } .op .ida-num > button b, .op .ida-num > button small { display: inline-block; } .op .ida-num > button b::before { content: ""; }
+.op .ida-num button:hover, .op .ida-num button.sel { background: var(--azul-claro); } .op .ida-num button.sel { border-color: var(--azul); } .op .ida-num .apagado { opacity: .45; } .op .ida-num button:focus-visible { outline: 2px solid var(--azul); }
+.op .ida { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; min-width: 620px; padding-bottom: 24px; }
+.op .ida-eixo { position: relative; font-size: .72rem; color: var(--cinza); } .op .ida-eixo span { position: absolute; right: 0; transform: translateY(50%); }
+.op .ida-area { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); height: 230px; border-bottom: 1px solid var(--borda); }
+.op .ida-col { position: relative; display: flex; flex-direction: column; } .op .ida-col[data-k] { cursor: pointer; } .op .ida-col:hover { background: rgba(26,86,184,.1); } .op .ida-col.apagado i { opacity: .25; }
+.op .ida-col.dez::before { content: ""; position: absolute; inset: 0 auto -5px 50%; width: 1px; background: var(--borda); }
+.op .ida-col > b { position: absolute; bottom: -22px; left: 50%; transform: translateX(-50%); font-size: .74rem; font-weight: 600; color: var(--cinza); }
+.op .ida-col > div { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; position: relative; } .op .ida-col .cima { justify-content: flex-end; } .op .ida.sexo .cima { border-bottom: 1px solid var(--cinza); }
+.op .ida-col i { display: block; width: 74%; max-width: 9px; flex: none; } .op .cima i:first-child { border-radius: 3px 3px 0 0; } .op .baixo i { border-radius: 0 0 3px 3px; } .op .ida.gravidade .cima i + i { border-top: 1px solid var(--card); }
+.op .ida-tab, .op .mapa-calor { display: grid; gap: 3px; min-width: 520px; } .op .ida-tab { grid-template-columns: 74px repeat(10, minmax(0, 1fr)); } .op .mapa-calor { grid-template-columns: 58px repeat(var(--n), minmax(0, 1fr)); min-width: 390px; }
+.op .cab { font-size: .74rem; color: var(--cinza); display: grid; place-items: center; } .op .cab.esq, .op .ida-tab .cab:nth-child(11n+1) { justify-items: start; place-items: center start; font-weight: 600; }
+.op .cel { all: unset; box-sizing: border-box; position: relative; height: 34px; border-radius: 6px; display: grid; place-items: center; font-size: .86rem; color: var(--texto); background: color-mix(in srgb, #1a56b8 var(--p), var(--card)); }
+.op button.cel { cursor: pointer; } .op button.cel:hover { background: color-mix(in srgb, #1a56b8 var(--p), var(--card)); color: var(--texto); outline: 2px solid var(--azul); } .op .cel.forte, .op button.cel.forte:hover { color: #fff; } .op .cel.zero { background: var(--linha); } .op .cel.apagado { opacity: .3; }
+.op .cel small { position: absolute; top: 2px; left: 5px; font-size: .62rem; opacity: .75; }
+.op .loc td { padding: 7px 8px; } .op .loc th { padding: 7px 8px; } .op .loc td:nth-child(2) { width: 46%; } .op .loc tr[data-k] { cursor: pointer; } .op .loc tr.apagado { opacity: .35; } .op .loc .num { text-align: center; font-weight: 600; } .op .loc .num.zero { color: var(--cinza); font-weight: 400; opacity: .6; } .op .loc th:nth-child(n+3) { text-align: center; }
+.op .bl2 { display: flex; align-items: center; gap: 8px; } .op .bl2 .uo-barra { height: 16px; display: flex; flex: none; }
+.op .com-extra .uo-linha { grid-template-columns: 110px minmax(0, 1fr) 40px 56px !important; } .op .extra { font-size: .86rem; color: var(--cinza); text-align: right; font-weight: 600; }
+.op .fatia { display: flex; gap: 2px; height: 34px; margin: 12px 0 10px; } .op .fatia button { all: unset; box-sizing: border-box; cursor: pointer; min-width: 4px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: .86rem; } .op .fatia button:first-child { border-radius: 8px 0 0 8px; } .op .fatia button:last-child { border-radius: 0 8px 8px 0; } .op .fatia .apagado { opacity: .3; }
+.op .eq-leg.uni { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.op .rf .larga > div { width: 100% !important; } .op .rf .ida { min-width: 0; } .op .rf .ida-area { height: 170px; } .op .rf .ida-tab { min-width: 0; gap: 2px; grid-template-columns: 62px repeat(10, minmax(0, 1fr)); } .op .rf .cel { height: 19px; font-size: 9pt; --card: #fff; --texto: #1b2430; --linha: #f1f4f8; color: #1b2430; } .op .rf .cel.forte { color: #fff; } .op .rf .cel small { font-size: 6pt; } .op .rf .cab, .op .rf .ida-eixo, .op .rf .ida-col > b { color: #44566a; font-size: 8pt; } .op .rf .ida { --borda: #dfe5ea; --cinza: #7d8894; }
+.op .papel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .op .foto { position: sticky; top: 12px; } .op .foto-area { overflow: auto; max-height: 70vh; border-radius: 12px; border: 1px solid var(--borda); } .op .foto-area img { display: block; width: 100%; }
+.op .esc { border: 0; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 6px; } .op .esc legend { font-size: .82rem; font-weight: 600; color: var(--cinza); margin-bottom: 6px; padding: 0; }
+.op .esc label { margin: 0; cursor: pointer; } .op .esc input { position: absolute; opacity: 0; width: 1px; } .op .esc span { display: block; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--borda); font-size: .88rem; font-weight: 600; color: var(--texto); } .op .esc input:checked + span { background: #1a56b8; border-color: #1a56b8; color: #fff; } .op .esc input:focus-visible + span { outline: 2px solid var(--azul); outline-offset: 2px; }
+@media (max-width: 1000px) { .op .par.p21, .op .papel { grid-template-columns: minmax(0, 1fr); } .op .foto { position: static; } .op .ida-num { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .op .ida-num { grid-template-columns: repeat(2, minmax(0, 1fr)); } .op .loc th, .op .loc td { padding: 6px 4px; font-size: .8rem; } }
+@media print { .op .cel, .op .ida-col i { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+.op .ida { padding-top: 8px; padding-right: 14px; } .op .ida-num > * { display: flex; flex-wrap: wrap; align-items: baseline; align-content: space-between; column-gap: 6px; } .op .ida-num > * > span { flex: 0 0 100%; } .op .ida-num b { margin-right: 0; }
+.op .p21 .g-colunas.h { height: 250px; } .op .p21 .g-colunas.h .g-area { height: 100%; }
+.op .esc label { position: relative; } .op .esc input { inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }

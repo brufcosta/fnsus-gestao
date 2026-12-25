@@ -590,6 +590,12 @@ const D = {
   },
   opEditar: async (id, d) => ok(await sb.from('operacoes').update(limpar(d, ['nome', 'tipologia', 'local', 'data_inicio', 'data_fim', 'api_ativa'])).eq('id', id)),
   opSincronizar: async (id, fichas, forcar) => ok(await sb.rpc('op_sincronizar', { p_op: id, p_fichas: fichas, p_origem: 'csv', p_forcar: !!forcar })),
+  async opFichaPapel(id, ficha) {
+    const r = await sb.rpc('op_ficha_papel', { p_op: id, p_ficha: ficha });
+    if (r.error && /schema cache/i.test(r.error.message)) throw new ErroApi('Falta rodar a atualização 11 no banco de dados. A ficha ainda não foi salva.');
+    return ok(r);
+  },
+  opApagarPapel: async (id, registro) => ok(await sb.rpc('op_apagar_papel', { p_op: id, p_registro: registro || null })),
   async opLerRedcap(id, forcar) {
     const r = await sb.functions.invoke('ler-redcap', { body: { operacao: id, forcar: !!forcar } });
     if (!r.error) return r.data;

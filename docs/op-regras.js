@@ -196,5 +196,5 @@ function limpar(fichas, decisoes, op) {
   return { todas, validas: todas.filter((f) => f.st === 'valida'), casos, abertos, substituidas: n('substituida'), repetidas: n('repetida'), incompletas: n('incompleta'), fora: n('fora'),
     corrigidos: todas.filter((f) => f.id && f.id !== String(f.id_atendimento).trim()).length };
 }
-raiz.OpRegras = { OPCOES, OBRIGATORIOS, ROTULOS, COMPARA, FAIXAS, SEM_IDADE, TEMAS, norm, normalizarFicha, lerCSV, fichasDoCSV, limpar, idPadrao, tema, faixa, dataHora };
+raiz.OpRegras = { OPCOES, OBRIGATORIOS, ROTULOS, COMPARA, FAIXAS, SEM_IDADE, TEMAS, norm, normalizarFicha, lerCSV, fichasDoCSV, limpar, idPadrao, tema, faixa, dataHora, idadeEm };
 })(typeof window !== 'undefined' ? window : globalThis);

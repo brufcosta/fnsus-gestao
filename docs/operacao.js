@@ -4,6 +4,7 @@
 const R = window.OpRegras;
 const NAO = 'Não informado';
 const GRAV = [['Leve', '#13a05a'], ['Moderado', '#f0b800'], ['Severo', '#c9252d']], CINZA = '#8a96a8';
+const SEXO = [['F', 'Feminino', '#f47230'], ['M', 'Masculino', '#2f80e2']];
 const corG = (g) => (GRAV.find((x) => x[0] === g) || [0, CINZA])[1];
 const TIPOS = Object.values(R.OPCOES.tipo_ocorrencia), UNIDADES = ['Posto', 'USB', 'SIV', 'USA'], VITIMAS = Object.values(R.OPCOES.tipo_vitima);
 const PERFIS = ['Enfermeiro', 'Médico', 'Técnico de Enfermagem', 'Comunicação de Risco e Engajamento Comunitário (CORE)', 'Cuidado e Atenção à Saúde das Equipes (CASE)',
@@ -13,12 +14,12 @@ const TEXTOS = [['agenda', 'Agenda descritiva'], ['articulacoes', 'Articulaçõe
 const ESPECIAIS = { severos: ['severos', 'Gravidade severa', '#c9252d', (x) => x.gravidade === 'Severo'], recusas: ['recusas', 'Recusa de atendimento', '#f47230', (x) => x.recusa],
   acidentes: ['acidentes de trabalho', 'Acidente de trabalho', '#7b61c9', (x) => x.acidente_trabalho] };
 
-const novoFiltro = () => ({ local: '', gravidade: '', hora: '', tipo_ocorrencia: '', unidade: '', tipo_vitima: '', tema: '', faixa: '', especial: '' });
+const novoFiltro = () => ({ local: '', gravidade: '', hora: '', tipo_ocorrencia: '', unidade: '', tipo_vitima: '', tema: '', idade: '', intervalo: '', sexo: '', especial: '' });
 let E = null; // estado da área (recomeça quando muda o usuário)
 let relogio = null;
 function estado() {
   if (!E || E.usuario !== S.me.id) {
-    E = { usuario: S.me.id, dia: '', busca: '', f: novoFiltro(), mais: 10, rasc: {}, sujo: new Set(), regDia: null, relDia: null, relNum: null, relLocal: null, blocos: new Set(BLOCOS.map((b) => b[0])) };
+    E = { usuario: S.me.id, dia: '', busca: '', verIdade: 'sexo', f: novoFiltro(), mais: 10, rasc: {}, sujo: new Set(), regDia: null, relDia: null, relNum: null, relLocal: null, blocos: new Set(BLOCOS.map((b) => b[0])) };
   }
   return E;
 }
@@ -64,27 +65,61 @@ function textoLeitura(M) {
 }
 const periodo = (M) => (M.dias.length === 1 ? dataBR(M.dias[0]) : `${dataBR(M.op.data_inicio)} a ${dataBR(M.op.data_fim)}`);
 const topo = (M, sub, botoes = '') => `<div class="topo topo-op nao-imprimir"><div><h1>Operação em campo: ${esc(M.op.nome)}</h1><p class="sub" data-sub>${esc(sub)}</p></div><div class="acoes">${botoes}</div></div>`;
-const linha = (campo, v, n, max, cor, partes) => {
+const linha = (campo, v, n, max, cor, partes, extra) => {
   const at = campo && E.f[campo], sel = at === v;
   return `<div class="uo-linha ${campo ? '' : 'fixa'} ${sel ? 'sel' : ''} ${at && !sel ? 'apagado' : ''}"><button type="button" class="uo-nome" ${campo ? `data-k="${campo}" data-v="${esc(v)}"` : 'tabindex="-1"'} title="${esc(v)}">${esc(v)}</button>
-    <div class="uo-trilho"><div class="uo-barra" style="width:${(n / max) * 100}%" data-tip="${esc(v)}: ${n}">${n ? partes || `<span class="seg" style="width:100%;background:${cor}"></span>` : ''}</div></div><span class="uo-total"><b>${n}</b></span></div>`;
+    <div class="uo-trilho"><div class="uo-barra" style="width:${(n / max) * 100}%" data-tip="${esc(v)}: ${n}">${n ? partes || `<span class="seg" style="width:100%;background:${cor}"></span>` : ''}</div></div><span class="uo-total"><b>${n}</b></span>${extra == null ? '' : `<span class="extra">${extra}</span>`}</div>`;
 };
 const partes = (l, defs) => defs.map(([nome, cor, fn]) => { const n = l.filter(fn).length; return n ? `<span class="seg" style="width:${(n / l.length) * 100}%;background:${cor}" data-tip="${nome}: ${n}"></span>` : ''; }).join('');
 const leg = (cor, t) => `<i class="leg-q" style="background:${cor}"></i> ${t}`;
 const comOutros = (ordem, l, campo) => [...ordem, ...[...new Set(l.map((x) => x[campo]))].filter((v) => !ordem.includes(v)).sort()];
 const locais = (M) => comOutros([1, 2, 3, 4, 5, 6, 7].map((n) => 'Posto ' + n), M.validas, 'local');
 
+// ---------- Idade exata (0 a 100 anos) ----------
+const anos = (i) => (i === 0 ? 'menos de 1 ano' : i === 1 ? '1 ano' : i + ' anos');
+const mediana = (v) => { const o = [...v].sort((a, b) => a - b), m = o.length >> 1; return o.length ? (o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2) : null; };
+// uma coluna por ano de idade; por sexo: feminino para cima, masculino para baixo
+function colunasIdade(l, modo, clicavel) {
+  const com = l.filter((x) => x.idade != null), fim = Math.max(100, ...com.map((x) => x.idade)), por = Array.from({ length: fim + 1 }, () => []);
+  com.forEach((x) => por[x.idade].push(x));
+  const max = Math.max(4, ...por.map((a) => (modo === 'sexo' ? Math.max(contar(a, 'sexo', 'F'), contar(a, 'sexo', 'M')) : a.length))), h = (n) => `height:${(n / max) * 100}%`;
+  const grad = [max, Math.round(max / 2)];
+  return `<div class="ida ${modo}"><div class="ida-eixo">${(modo === 'sexo' ? [...grad.map((g) => [50 + (g / max) * 50, g]), [50, 0], ...grad.map((g) => [50 - (g / max) * 50, g])] : [...grad.map((g) => [(g / max) * 100, g]), [0, 0]]).map(([y, t]) => `<span style="bottom:${y}%">${t}</span>`).join('')}</div>
+    <div class="ida-area" style="--n:${fim + 1}">${por.map((a, i) => {
+      const f = contar(a, 'sexo', 'F'), m = contar(a, 'sexo', 'M'), at = E.f.idade !== '' && clicavel, tip = a.length ? (modo === 'sexo' ? `${f} F, ${m} M` : GRAV.map(([g]) => [g, contar(a, 'gravidade', g)]).filter((x) => x[1]).map(([g, n]) => `${n} ${g.toLowerCase()}`).join(', ')) : 'nenhum atendimento';
+      return `<div class="ida-col ${i % 10 === 0 ? 'dez' : ''} ${at && Number(E.f.idade) !== i ? 'apagado' : ''}" ${clicavel ? `${a.length ? `data-k="idade" data-v="${i}"` : ''} data-tip="${anos(i)}: ${tip}"` : ''}>${modo === 'sexo'
+        ? `<div class="cima">${f ? `<i style="${h(f)};background:${SEXO[0][2]}"></i>` : ''}</div><div class="baixo">${m ? `<i style="${h(m)};background:${SEXO[1][2]}"></i>` : ''}</div>`
+        : `<div class="cima">${[...GRAV].reverse().map(([g, c]) => { const n = contar(a, 'gravidade', g); return n ? `<i style="${h(n)};background:${c}"></i>` : ''; }).join('')}</div>`}${i % 10 === 0 ? `<b>${i}</b>` : ''}</div>`;
+    }).join('')}</div></div>`;
+}
+// todas as idades com o número escrito: a linha é a dezena, a coluna é o final
+function tabelaIdade(l, clicavel) {
+  const c = {}; l.forEach((x) => { if (x.idade != null) c[x.idade] = (c[x.idade] || 0) + 1; });
+  const fim = Math.max(100, ...Object.keys(c).map(Number)), max = Math.max(1, ...Object.values(c));
+  return `<div class="ida-tab"><span></span>${Array.from({ length: 10 }, (_, u) => `<span class="cab">final ${u}</span>`).join('')}${Array.from({ length: Math.floor(fim / 10) + 1 }, (_, d) => `<span class="cab">${d * 10}${d === 10 ? ' ou mais' : ` a ${d * 10 + 9}`}</span>${Array.from({ length: 10 }, (_, u) => {
+    const i = d * 10 + u, n = c[i] || 0;
+    return `<${clicavel && n ? `button type="button" data-k="idade" data-v="${i}"` : 'div'} class="cel ${n / max > 0.55 ? 'forte' : ''} ${n ? '' : 'zero'} ${clicavel && E.f.idade !== '' && Number(E.f.idade) !== i ? 'apagado' : ''}" style="--p:${n ? 12 + (n / max) * 88 : 0}%" ${clicavel ? `data-tip="${anos(i)}: ${n}"` : ''}><small>${i}</small><b>${n || ''}</b></${clicavel && n ? 'button' : 'div'}>`; }).join('')}`).join('')}</div>`;
+}
+function resumoIdade(l) {
+  const v = l.map((x) => x.idade).filter((i) => i != null);
+  return { v, min: v.length ? Math.min(...v) : null, max: v.length ? Math.max(...v) : null, med: mediana(v), sem: l.length - v.length };
+}
+
 // ---------- Atendimentos ----------
+const limites = () => { const [a, b] = String(E.f.intervalo).split('-'); return [a === '' || a == null ? 0 : Number(a), b === '' || b == null ? 120 : Number(b)]; };
+const noIntervalo = (i) => { const [a, b] = limites(); return i != null && i >= a && i <= b; };
 const naBusca = (x) => (!E.dia || x.dia === E.dia) && (!E.busca || R.norm([x.id, x.tema, x.hipotese, x.local, x.tipo_ocorrencia, x.registro].join(' ')).includes(R.norm(E.busca)));
-const passa = (x, k) => (k === 'especial' ? ESPECIAIS[E.f.especial][3](x) : k === 'hora' ? x.hora === Number(E.f.hora) : x[k] === E.f[k]);
+const passa = (x, k) => (k === 'especial' ? ESPECIAIS[E.f.especial][3](x) : k === 'hora' ? x.hora === Number(E.f.hora) : k === 'idade' ? (E.f.idade === 'NI' ? x.idade == null : x.idade === Number(E.f.idade))
+  : k === 'intervalo' ? noIntervalo(x.idade) : x[k] === E.f[k]);
 const filtrar = (M, menos) => M.validas.filter((x) => naBusca(x) && Object.keys(E.f).every((k) => k === menos || E.f[k] === '' || passa(x, k)));
 
 function vAtendimentos(M) {
   const l = filtrar(M), base = M.validas.filter(naBusca), n = base.length;
-  const barras = (campo, ordem, cor, pt) => {
+  const barras = (campo, ordem, cor, pt, extra) => {
     const lc = filtrar(M, campo), its = comOutros(ordem, base, campo).map((v) => [v, lc.filter((x) => x[campo] === v)]), max = Math.max(1, ...its.map((i) => i[1].length));
-    return its.map(([v, a]) => linha(campo, v, a.length, max, cor, pt && pt(a))).join('');
+    return its.map(([v, a]) => linha(campo, v, a.length, max, cor, pt && pt(a), extra && (a.length ? extra(a) : '—'))).join('');
   };
+  const li = filtrar(M, 'idade'), lsx = filtrar(M, 'sexo'), ri = resumoIdade(li);
   const card = (at, sel, num, t, sub, cor) => `<button type="button" class="cartao aa-at ${sel ? 'sel' : ''}" style="--c:${cor}" ${at}><b>${num}</b><span>${t}</span><small>${sub}</small></button>`;
   const lg = filtrar(M, 'gravidade');
   const itG = [...GRAV, ...(contar(base, 'gravidade', NAO) ? [[NAO, CINZA]] : [])].map(([k, cor]) => ({ k, rotulo: k, cor, valor: contar(lg, 'gravidade', k), apagado: E.f.gravidade && E.f.gravidade !== k }));
@@ -96,27 +131,40 @@ function vAtendimentos(M) {
   const maior = Math.max(4, ...horas.flatMap((h) => h[1])), teto = maior * 1.15;
   const temas = [...new Set(base.map((x) => x.tema))], cont = (t) => contar(base, 'tema', t), fim = ['Outras hipóteses', 'Não informada'];
   const ordTemas = [...temas.filter((t) => !fim.includes(t)).sort((a, b) => cont(b) - cont(a) || a.localeCompare(b)), ...fim.filter((t) => temas.includes(t))];
-  const rot = { local: 'Local: ', gravidade: 'Gravidade: ', hora: 'Hora: ', tipo_ocorrencia: 'Tipo: ', unidade: 'Unidade: ', tipo_vitima: 'Vítima: ', tema: 'Hipótese: ', faixa: '', especial: '' };
-  const chips = Object.keys(E.f).filter((k) => E.f[k] !== '').map((k) => [k, rot[k] + (k === 'especial' ? ESPECIAIS[E.f[k]][1] : k === 'hora' ? E.f[k] + 'h' : E.f[k])]);
+  const rot = { local: 'Local: ', gravidade: 'Gravidade: ', hora: 'Hora: ', tipo_ocorrencia: 'Tipo: ', unidade: 'Unidade: ', tipo_vitima: 'Vítima: ', tema: 'Hipótese: ', idade: 'Idade: ', intervalo: 'Idade: ', sexo: 'Sexo: ', especial: '' };
+  const chips = Object.keys(E.f).filter((k) => E.f[k] !== '').map((k) => [k, rot[k] + (k === 'especial' ? ESPECIAIS[E.f[k]][1] : k === 'hora' ? E.f[k] + 'h' : k === 'idade' ? (E.f.idade === 'NI' ? 'não informada' : anos(Number(E.f.idade))) : k === 'intervalo' ? limites().join(' a ') + ' anos' : E.f[k])]);
   const ab = M.limpo.abertos.length;
   const vazio = !M.validas.length ? `<div class="cartao"><h2>Ainda não há atendimentos</h2><p class="sub" style="margin:0">${S.me.perfil === 'admin'
     ? 'Envie o arquivo do REDCap em <a href="#/operacao/conexao">Conexão REDCap</a>. Os gráficos aparecem em seguida.' : 'Os gráficos aparecem assim que as fichas do REDCap chegarem.'}</p></div>` : '';
   return `${M.op.api_ativa && Date.now() - new Date(M.op.lido_em).getTime() > 15 * 60000 ? `<p class="nota ruim" style="margin:0 0 18px">A leitura automática está atrasada: ${esc(textoLeitura(M))}. Os números podem estar desatualizados.</p>` : ''}
   ${M.limpo.fora ? `<p class="nota ruim" style="margin:0 0 18px">${nx(M.limpo.fora, 'ficha está fora', 'fichas estão fora')} das datas da operação (${periodo(M)}) e não ${M.limpo.fora === 1 ? 'entra' : 'entram'} na conta.</p>` : ''}${vazio}
   <div class="cartao aa-barra-filtros"><select data-dia aria-label="Dia"><option value="">${M.dias.length === 2 ? 'Os dois dias' : 'Todos os dias'}</option>${M.dias.map((d) => `<option value="${d}" ${E.dia === d ? 'selected' : ''}>${dm(d)}${d === M.hoje ? ' (hoje)' : ''}</option>`).join('')}</select>
-    <input type="search" data-busca value="${esc(E.busca)}" placeholder="Buscar ID, hipótese, posto ou tipo…" aria-label="Buscar"></div>
+    <input type="search" data-busca value="${esc(E.busca)}" placeholder="Buscar ID, hipótese, posto ou tipo…" aria-label="Buscar">
+    <div class="de-ate"><span>Idade de</span><input type="number" min="0" max="120" data-de value="${E.f.intervalo.split('-')[0] || ''}" aria-label="Idade mínima"><span>a</span><input type="number" min="0" max="120" data-ate value="${E.f.intervalo.split('-')[1] || ''}" aria-label="Idade máxima"><span>anos</span></div></div>
   <div class="pd-cards cinco">${card('data-limpa', false, n, n === 1 ? 'atendimento' : 'atendimentos', 'já sem duplicidades', '#1a56b8')}${Object.entries(ESPECIAIS).map(([k, [t, , cor, fn]]) => { const q = base.filter(fn).length;
     return card(`data-k="especial" data-v="${k}"`, E.f.especial === k, q, t, pct(q, n) + ' dos atendimentos', cor); }).join('')}${card('data-ir="#/operacao/qualidade"', false, ab, ab === 1 ? 'caso a conferir' : 'casos a conferir', 'ver Qualidade dos dados', '#c27a1a')}</div>
-  <div class="par"><div class="cartao"><h2>Gravidade da ocorrência</h2><p class="sub">Clique numa cor para filtrar.</p><div class="eq-rosca">${rosca(itG, lg.length || 1, lg.length, lg.length === 1 ? 'atendimento' : 'atendimentos')}<ul class="eq-leg">${itG.map((i) =>
-    `<li><button type="button" data-k="gravidade" data-v="${i.k}" class="${E.f.gravidade === i.k ? 'sel' : ''} ${i.apagado ? 'apagado' : ''}">${leg(i.cor, i.k)} <b>${i.valor}</b> <span class="sub">${pct(i.valor, lg.length)}</span></button></li>`).join('')}</ul></div></div>
-  <div class="cartao"><h2>Atendimentos por hora</h2><p class="sub">${series.map(([t], i) => leg(cores[i], t)).join(' ')}</p><div class="g-colunas h"><div class="g-eixo">${[maior, Math.round(maior / 2), 0].map((t) => `<span style="bottom:${(t / teto) * 100}%">${t}</span>`).join('')}</div>
+  <div class="par p21"><div class="cartao"><h2>Atendimentos por hora</h2><p class="sub">${series.map(([t], i) => leg(cores[i], t)).join(' ')}</p><div class="g-colunas h"><div class="g-eixo">${[maior, Math.round(maior / 2), 0].map((t) => `<span style="bottom:${(t / teto) * 100}%">${t}</span>`).join('')}</div>
     <div class="g-area" style="--n:${horas.length}">${horas.map(([h, v]) => `<div class="g-col ${E.f.hora !== '' && Number(E.f.hora) !== h ? 'apagado' : ''}" role="button" tabindex="0" aria-label="Filtrar ${h} horas" data-k="hora" data-v="${h}" data-tip="${h}h: ${series.map(([t], i) => `${v[i]} em ${t}`).join(', ')}"><div class="g-plot"><div class="dup">${
-      v.map((q, i) => `<span class="g-c" style="height:${(q / teto) * 100}%;background:${cores[i]}"></span>`).join('')}</div></div><div class="g-x">${h}h</div></div>`).join('')}</div></div></div></div>
-  <div class="par"><div class="cartao"><h2>Por local de atendimento</h2><p class="sub">${GRAV.map(([k, c]) => leg(c, k.toLowerCase())).join(' ')}</p>${barras('local', locais(M), '', (a) => partes(a, [...GRAV, [NAO, CINZA]].map(([k, c]) => [k, c, (x) => x.gravidade === k])))}</div>
-  <div class="cartao"><h2>Tipo de ocorrência</h2><p class="sub">Clique para filtrar.</p>${barras('tipo_ocorrencia', TIPOS, '#2f80e2')}<h2 class="seg-tit">Unidade de atendimento</h2>${barras('unidade', UNIDADES, '#1a56b8')}</div></div>
-  <div class="par lar"><div class="cartao"><h2>Hipóteses diagnósticas</h2><p class="sub">Textos digitados, agrupados pelo sistema.</p>${barras('tema', ordTemas, '#2f80e2') || '<p class="vazio">Sem dados ainda.</p>'}</div>
-  <div class="cartao"><h2>Idade e sexo</h2><p class="sub">${leg('#1a56b8', 'feminino')} ${leg('#9cc0ef', 'masculino')}</p>${barras('faixa', [...R.FAIXAS.map((f) => f[0]), R.SEM_IDADE], '', (a) => partes(a, [['Feminino', '#1a56b8', (x) => x.sexo === 'F'], ['Masculino', '#9cc0ef', (x) => x.sexo === 'M'], ['Sexo não informado', CINZA, (x) => !x.sexo]]))}
-    <h2 class="seg-tit">Tipo de vítima</h2>${barras('tipo_vitima', VITIMAS, '#2f80e2')}</div></div>
+      v.map((q, i) => `<span class="g-c" style="height:${(q / teto) * 100}%;background:${cores[i]}"></span>`).join('')}</div></div><div class="g-x">${h}h</div></div>`).join('')}</div></div></div>
+  <div class="cartao"><h2>Gravidade</h2><p class="sub">Clique para filtrar.</p><div class="eq-rosca">${rosca(itG, lg.length || 1, lg.length, lg.length === 1 ? 'atendimento' : 'atendimentos')}<ul class="eq-leg">${itG.map((i) =>
+    `<li><button type="button" data-k="gravidade" data-v="${i.k}" class="${E.f.gravidade === i.k ? 'sel' : ''} ${i.apagado ? 'apagado' : ''}">${leg(i.cor, i.k)} <b>${i.valor}</b> <span class="sub">${pct(i.valor, lg.length)}</span></button></li>`).join('')}</ul></div></div></div>
+  <div class="cartao"><div class="ida-cab"><div><h2>Idade e sexo</h2><p class="sub">${E.verIdade === 'tabela' ? 'O número é a quantidade de atendimentos em cada idade.' : 'Cada coluna é uma idade, de 0 a 100 anos. ' + (E.verIdade === 'sexo' ? 'Feminino para cima, masculino para baixo.' : GRAV.map(([k, c]) => leg(c, k.toLowerCase())).join(' '))}</p></div>
+      <div class="troca" role="group" aria-label="Forma de ver">${[['sexo', 'Por sexo'], ['gravidade', 'Por gravidade'], ['tabela', 'Idade a idade']].map(([k, t]) => `<button type="button" data-ver="${k}" class="${E.verIdade === k ? 'sel' : ''}" aria-pressed="${E.verIdade === k}">${t}</button>`).join('')}</div></div>
+    <div class="ida-num">${SEXO.map(([k, t, c]) => { const q = contar(lsx, 'sexo', k); return `<button type="button" data-k="sexo" data-v="${k}" class="${E.f.sexo === k ? 'sel' : ''} ${E.f.sexo && E.f.sexo !== k ? 'apagado' : ''}"><span>${leg(c, t)}</span><b>${q}</b><small>${pct(q, lsx.length)}</small></button>`; }).join('')}
+      ${[['Mais novo', ri.min], ['Metade tem até', ri.med], ['Mais velho', ri.max]].map(([t, v]) => `<div><span>${t}</span><b>${v == null ? '—' : v === 0 ? '< 1' : String(v).replace('.', ',')}</b><small>${v === 1 || v === 0 ? 'ano' : 'anos'}</small></div>`).join('')}
+      <button type="button" data-k="idade" data-v="NI" class="${E.f.idade === 'NI' ? 'sel' : ''}"><span>Sem data de nascimento</span><b>${ri.sem}</b><small>${pct(ri.sem, li.length)}</small></button></div>
+    <div class="rolar">${E.verIdade === 'tabela' ? tabelaIdade(li, true) : colunasIdade(li, E.verIdade, true)}</div></div>
+  <div class="par"><div class="cartao"><h2>Por local de atendimento</h2><p class="sub">${GRAV.map(([k, c]) => leg(c, k.toLowerCase())).join(' ')}</p><div class="tabela-wrap liso"><table class="loc"><thead><tr><th>Local</th><th>Atendimentos</th><th>Severos</th><th>Recusas</th><th>Acid. trab.</th></tr></thead><tbody>${
+    (() => { const lc = filtrar(M, 'local'), its = comOutros(locais(M), base, 'local').map((v) => [v, lc.filter((x) => x.local === v)]), mx = Math.max(1, ...its.map((i) => i[1].length));
+      return its.map(([v, a]) => `<tr data-k="local" data-v="${esc(v)}" class="${E.f.local === v ? 'sel' : E.f.local ? 'apagado' : ''}"><td><button type="button" class="uo-nome" data-k="local" data-v="${esc(v)}">${esc(v)}</button></td><td><div class="bl2"><div class="uo-barra" style="width:${(a.length / mx) * 78}%">${partes(a, [...GRAV, [NAO, CINZA]].map(([k, c]) => [k, c, (x) => x.gravidade === k]))}</div><b>${a.length}</b></div></td>${Object.values(ESPECIAIS).map((e) => { const q = a.filter(e[3]).length; return `<td class="num ${q ? '' : 'zero'}">${q}</td>`; }).join('')}</tr>`).join(''); })()}</tbody></table></div></div>
+  <div class="cartao"><h2>Onde e quando</h2><p class="sub">Quanto mais escuro, mais atendimentos no local naquela hora.</p><div class="rolar">${(() => { const lm = base.filter((x) => x.hora != null && Object.keys(E.f).every((k) => ['local', 'hora'].includes(k) || E.f[k] === '' || passa(x, k))), hs = horas.map((h) => h[0]), ls = comOutros(locais(M), base, 'local');
+      const v = ls.map((lo) => hs.map((h) => lm.filter((x) => x.local === lo && x.hora === h).length)), mx = Math.max(1, ...v.flat());
+      return `<div class="mapa-calor" style="--n:${hs.length}"><span></span>${hs.map((h) => `<span class="cab">${h}h</span>`).join('')}${ls.map((lo, i) => `<span class="cab esq">${esc(lo)}</span>${hs.map((h, j) => { const q = v[i][j], fora = (E.f.local && E.f.local !== lo) || (E.f.hora !== '' && Number(E.f.hora) !== h); return `<button type="button" class="cel ${q / mx > 0.55 ? 'forte' : ''} ${q ? '' : 'zero'} ${fora ? 'apagado' : ''}" style="--p:${q ? 12 + (q / mx) * 88 : 0}%" data-cruza="${esc(lo)}|${h}" data-tip="${esc(lo)}, ${h}h: ${q}"><b>${q || ''}</b></button>`; }).join('')}`).join('')}</div>`; })()}</div></div></div>
+  <div class="par lar"><div><div class="cartao"><h2>Tipo de ocorrência e gravidade</h2><p class="sub">${GRAV.map(([k, c]) => leg(c, k.toLowerCase())).join(' ')} · à direita, quanto é moderado ou severo</p><div class="com-extra">${barras('tipo_ocorrencia', TIPOS, '', (a) => partes(a, [...GRAV, [NAO, CINZA]].map(([k, c]) => [k, c, (x) => x.gravidade === k])), (a) => pct(a.filter((x) => ['Moderado', 'Severo'].includes(x.gravidade)).length, a.length))}</div></div>
+    <div class="cartao"><h2>Unidade de atendimento</h2>${(() => { const lu = filtrar(M, 'unidade'), us = comOutros(UNIDADES, base, 'unidade').map((u, i) => [u, contar(lu, 'unidade', u), ['#143f8a', '#2f80e2', '#1a9c96', '#7b61c9', CINZA][i] || CINZA]);
+      return `<div class="fatia">${us.map(([u, q, c]) => (q ? `<button type="button" data-k="unidade" data-v="${esc(u)}" class="${E.f.unidade && E.f.unidade !== u ? 'apagado' : ''}" style="flex:${q};background:${c}" data-tip="${esc(u)}: ${q}" aria-label="${esc(u)}: ${q}">${q / (lu.length || 1) > 0.09 ? q : ''}</button>` : '')).join('')}</div><ul class="eq-leg uni">${us.map(([u, q, c]) => `<li><button type="button" data-k="unidade" data-v="${esc(u)}" class="${E.f.unidade === u ? 'sel' : ''}">${leg(c, esc(u))} <b>${q}</b> <span class="sub">${pct(q, lu.length)}</span></button></li>`).join('')}</ul>`; })()}</div>
+    <div class="cartao"><h2>Tipo de vítima e acidente de trabalho</h2><p class="sub">${leg('#7b61c9', 'acidente de trabalho')} ${leg('#b9d3f4', 'demais')} · à direita, os acidentes</p><div class="com-extra">${barras('tipo_vitima', VITIMAS, '', (a) => partes(a, [['Acidente de trabalho', '#7b61c9', (x) => x.acidente_trabalho], ['Demais', '#b9d3f4', (x) => !x.acidente_trabalho]]), (a) => String(a.filter((x) => x.acidente_trabalho).length))}</div></div></div>
+  <div class="cartao"><h2>Hipóteses diagnósticas</h2><p class="sub">Da mais para a menos frequente. Textos da ficha, agrupados pelo sistema.</p>${barras('tema', ordTemas, '#2f80e2') || '<p class="vazio">Sem dados ainda.</p>'}</div></div>
   <div class="cartao aa-lista"><div class="aa-cab"><h2>${nx(l.length, 'atendimento', 'atendimentos')}</h2>${chips.map(([k, t]) => `<button type="button" class="chip-filtro" data-tira="${k}">${esc(t)} <span aria-hidden="true">✕</span></button>`).join('')}${chips.length > 1 ? '<button type="button" class="sec peq" data-limpa>Limpar filtros</button>' : ''}</div>
   <div class="tabela-wrap"><table class="aa-tab"><thead><tr><th>ID</th><th>Ocorrência</th><th>Local</th><th>Vítima</th><th>Gravidade</th></tr></thead><tbody>${
     [...l].sort((a, b) => String(b.coletado_em || '').localeCompare(String(a.coletado_em || ''))).slice(0, E.mais).map((x) => `<tr><td><b>${esc(x.id || 'Sem ID')}</b><div class="sub">${x.dia ? `${dm(x.dia)}, ${hm(x.coletado_em)}` : 'sem data'}</div></td>
@@ -128,7 +176,7 @@ function vAtendimentos(M) {
 function exportar(M) {
   const simNao = (v) => (v == null ? '' : v ? 'Sim' : 'Não');
   baixarCSV('atendimentos', filtrar(M), [['id', 'ID do atendimento'], ['registro', 'Ficha nº'], [(x) => (x.dia ? dataBR(x.dia) : ''), 'Data'], [(x) => (x.coletado_em ? x.coletado_em.slice(11, 16) : ''), 'Hora'], ['local', 'Local'], ['unidade', 'Unidade'],
-    ['tipo_ocorrencia', 'Tipo de ocorrência'], ['gravidade', 'Gravidade'], ['tema', 'Hipótese (grupo)'], ['hipotese', 'Hipótese (texto da ficha)'], ['sexo', 'Sexo'], ['idade', 'Idade'], ['faixa', 'Faixa etária'], ['tipo_vitima', 'Tipo de vítima'],
+    ['tipo_ocorrencia', 'Tipo de ocorrência'], ['gravidade', 'Gravidade'], ['tema', 'Hipótese (grupo)'], ['hipotese', 'Hipótese (texto da ficha)'], ['sexo', 'Sexo'], ['idade', 'Idade'], ['tipo_vitima', 'Tipo de vítima'],
     [(x) => simNao(x.recusa), 'Recusa'], [(x) => simNao(x.acidente_trabalho), 'Acidente de trabalho'], ['desfecho', 'Desfecho'], [(x) => (x.conferir ? 'Sim' : 'Não'), 'A conferir']]);
 }
 
@@ -196,6 +244,24 @@ function conferirRegistro(M, c) {
   if (!ant) { $('[data-confere]', c).innerHTML = ''; return; }
   const o = efetivoDe(ant), q = o + r.entradas - r.saidas, conta = `dia anterior ${o}, mais ${r.entradas}, menos ${r.saidas}`;
   $('[data-confere]', c).innerHTML = q === n ? `<p class="nota">Confere: ${conta} = ${n}.</p>` : `<p class="nota ruim">Não confere: ${conta} daria ${q}, mas o total está em ${n}.</p>`;
+}
+
+// ---------- Fichas em papel (reserva, se o REDCap falhar) ----------
+const fichaVazia = () => ({ id: '', data: '', hora: '', relancamento: '', unidade: '', local: '', sexo: '', nasc: '', idade: '', tipo_vitima: '', tipo_ocorrencia: '', gravidade: '', acidente_trabalho: '', hipotese: '', recusa: '' });
+function vPapel(M) {
+  const f = E.papel || (E.papel = fichaVazia()), feitas = M.limpo.todas.filter((x) => x.papel).reverse();
+  const op = (k, t, its) => `<fieldset class="esc"><legend>${t}</legend>${its.map(([v, r]) => `<label><input type="radio" name="pp-${k}" data-pp="${k}" value="${esc(v)}" ${String(f[k]) === String(v) ? 'checked' : ''}><span>${esc(r)}</span></label>`).join('')}</fieldset>`, sn = [['1', 'Sim'], ['0', 'Não']], mesmo = (l) => l.map((v) => [v, v]);
+  return `<p class="nota ruim" style="margin:0 0 18px">Use só se o REDCap estiver fora do ar. Não há campo para nome: não escreva nome, documento nem telefone em lugar nenhum.</p>
+  <div class="form2 papel"><div class="cartao foto"><h2>Foto da ficha</h2><p class="sub">A foto aparece só nesta tela, para você copiar os dados. Ela não é enviada nem guardada pelo sistema.</p>
+    ${E.foto ? `<div class="foto-area"><img src="${E.foto}" alt="Foto da ficha em papel"></div><div class="acoes" style="margin-top:12px"><button type="button" class="sec" data-tirafoto>Tirar da tela</button></div>` : '<label class="botao" for="pp-foto">Abrir foto</label><input id="pp-foto" class="escondido" type="file" accept="image/*" data-foto><p class="sub" style="margin:14px 0 0">Também dá para digitar com o papel na mão, sem foto.</p>'}</div>
+  <div class="cartao"><h2>Dados da ficha</h2><div class="campos"><div class="campo"><label for="pp-id">ID do atendimento *</label><input id="pp-id" data-pp="id" value="${esc(f.id)}" placeholder="01013" inputmode="numeric"></div>
+      <div class="campo"><label for="pp-data">Data *</label><select id="pp-data" data-pp="data"><option value=""></option>${M.dias.map((d) => `<option value="${d}" ${f.data === d ? 'selected' : ''}>${dataBR(d)}</option>`).join('')}</select></div><div class="campo"><label for="pp-hora">Hora *</label><input id="pp-hora" type="time" data-pp="hora" value="${esc(f.hora)}"></div></div>
+    ${op('relancamento', 'Substitui um lançamento anterior? *', sn)}${op('unidade', 'Unidade *', mesmo(Object.values(R.OPCOES.unidade)))}${op('local', 'Local *', [1, 2, 3, 4, 5, 6, 7].map((x) => [x, 'Posto ' + x]))}${op('sexo', 'Sexo *', mesmo(['F', 'M']))}
+    <div class="campos"><div class="campo"><label for="pp-nasc">Data de nascimento</label><input id="pp-nasc" type="date" data-pp="nasc" value="${esc(f.nasc)}"><small class="sub">Só calcula a idade. Não é guardada.</small></div><div class="campo"><label for="pp-idade">Idade</label><input id="pp-idade" type="number" min="0" max="120" data-pp="idade" value="${esc(f.idade)}"></div></div>
+    ${op('tipo_vitima', 'Tipo de vítima *', mesmo(VITIMAS))}${op('tipo_ocorrencia', 'Tipo de ocorrência *', mesmo(TIPOS))}${op('gravidade', 'Gravidade *', mesmo(GRAV.map((g) => g[0])))}${op('acidente_trabalho', 'Acidente de trabalho? *', sn)}
+    <div class="campo"><label for="pp-hip">Hipótese diagnóstica</label><input id="pp-hip" data-pp="hipotese" value="${esc(f.hipotese)}"></div>${op('recusa', 'Houve recusa de atendimento? *', sn)}
+    <button type="button" data-salvapapel>Salvar e abrir a próxima</button></div></div>
+  <div class="cartao"><h2>${nx(feitas.length, 'ficha digitada', 'fichas digitadas')}</h2>${feitas.length ? `<div class="tabela-wrap"><table><thead><tr><th>ID</th><th>Coleta</th><th>Local</th><th>Ocorrência</th><th>Idade</th><th></th></tr></thead><tbody>${feitas.slice(0, 10).map((x) => `<tr><td><b>${esc(x.id)}</b></td><td>${dm(x.dia)}, ${hm(x.coletado_em)}</td><td>${esc(x.local)}</td><td>${esc(x.tema)}</td><td>${x.idade ?? '—'}</td><td>${S.me.perfil === 'admin' || x.digitado_por === S.me.id ? `<button type="button" class="sec" data-apagapapel="${esc(x.registro)}" data-num="${esc(x.id)}">Apagar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub" style="margin:0">Elas entram no painel e passam pelas mesmas regras de duplicidade das fichas do REDCap.</p>'}</div>`;
 }
 
 // ---------- Conexão REDCap (só o administrador) ----------
@@ -271,7 +337,7 @@ function montarRelatorio(M) {
   if (temRed || temTexto.length) h2('Atividades Realizadas no Período');
   if (temRed) {
     h3(++k, 'Assistência à saúde');
-    um(`<div class="ft ft1" data-cola><div>FONTE 1 · Dados coletados via REDCap (extração: ${extracao})</div></div>`);
+    um(`<div class="ft ft1" data-cola><div>FONTE 1 · Dados coletados via REDCap (extração: ${extracao})${l.some((x) => x.papel) ? ` e ${nx(l.filter((x) => x.papel).length, 'ficha em papel digitada', 'fichas em papel digitadas')} no sistema` : ''}</div></div>`);
     let q = 0;
     if (!n) p('Não houve atendimentos registrados no período.');
     else {
@@ -294,11 +360,12 @@ function montarRelatorio(M) {
       }
       if (sel.has('perfil')) {
         h('h4', ++q + '. Perfil dos pacientes');
-        const fx = R.FAIXAS.map((f) => [f[0], C('faixa', f[0])]).sort((a, b) => b[1] - a[1]), F = C('sexo', 'F'), Mc = C('sexo', 'M'), ss = n - F - Mc, si = C('faixa', R.SEM_IDADE);
-        p(`Dos atendimentos, ${F} (${p1(F, n)}) foram de pessoas do sexo feminino e ${Mc} (${p1(Mc, n)}) do sexo masculino${ss ? `; em ${ss} o sexo não foi informado` : ''}.${fx[0][1] && fx[0][1] !== fx[1][1] ? ` A faixa mais frequente foi ${fx[0][0]}: ${fx[0][1]} (${p1(fx[0][1], n)}).` : ''}`);
-        const pir = R.FAIXAS.map((f) => [f[0], ...['M', 'F'].map((s) => l.filter((y) => y.faixa === f[0] && y.sexo === s).length)]).reverse(), m = Math.max(1, ...pir.flatMap((x) => [x[1], x[2]])), forano = n - soma(pir.flatMap((x) => [x[1], x[2]]));
-        um(`<div class="fig2"><div>${pir.map(([a, b, c]) => `<div class="pir"><span>${esc(a)}</span><div>${b || ''}<i style="width:${(b / m) * 75}%;background:${AZ}"></i></div><div><i style="width:${(c / m) * 75}%;background:#c9d1da"></i>${c || ''}</div></div>`).join('')}<div class="lgd" style="margin-top:6px"><span><i style="background:${AZ}"></i>Masculino</span><span><i style="background:#c9d1da"></i>Feminino</span></div>${
-          legenda('Atendimentos por classificação etária e sexo', `nº de atendimentos${forano ? `. Fora do gráfico: ${nx(forano, 'atendimento', 'atendimentos')} sem ${si && !ss ? 'idade' : si ? 'idade ou sexo' : 'sexo'}` : ''}`)}</div></div>`);
+        const F = C('sexo', 'F'), Mc = C('sexo', 'M'), ss = n - F - Mc, ri = resumoIdade(l), nm = (v) => (v === 0 ? 'menos de 1 ano' : `${String(v).replace('.', ',')} ${v === 1 ? 'ano' : 'anos'}`);
+        p(`Dos atendimentos, ${F} (${p1(F, n)}) foram de pessoas do sexo feminino e ${Mc} (${p1(Mc, n)}) do sexo masculino${ss ? `; em ${ss} o sexo não foi informado` : ''}.${ri.v.length ? ` As idades variaram de ${nm(ri.min)} a ${nm(ri.max)}, e metade das pessoas tinha até ${nm(ri.med)}.` : ''}${ri.sem ? ` Em ${nx(ri.sem, 'atendimento', 'atendimentos')} a data de nascimento não foi informada.` : ''}`);
+        if (ri.v.length) {
+          um(`<div class="fig2 larga"><div><div class="lgd">${SEXO.map(([, t, c]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>${colunasIdade(l.filter((x) => x.sexo), 'sexo', false)}${legenda('Atendimentos por idade e sexo', 'nº de atendimentos em cada idade, em anos completos')}</div></div>`);
+          um(`<div class="fig2 larga"><div>${tabelaIdade(l, false)}${legenda('Atendimentos idade a idade', 'nº de atendimentos em cada idade, em anos completos')}</div></div>`);
+        }
         barras('Atendimentos por tipo de vítima', ordem('tipo_vitima', VITIMAS));
       }
       if (sel.has('hip')) {
@@ -359,7 +426,7 @@ function paginar(M, c) {
 
 // ---------- tela ----------
 const TELAS = { '': [vAtendimentos], qualidade: [vQualidade, 'O que o sistema limpou sozinho e o que precisa de uma decisão'], equipe: [vEquipe, 'Quem está na operação, a partir do Registro do dia'],
-  registro: [vRegistro, 'Preenchido uma vez por dia, com os mesmos tópicos do Informe Diário'], relatorio: [vRelatorio, 'Informe montado com as fichas e o Registro do dia'], conexao: [vConexao, 'Só o administrador vê esta aba'] };
+  papel: [vPapel, 'Reserva para digitar fichas em papel, se o REDCap falhar'], registro: [vRegistro, 'Preenchido uma vez por dia, com os mesmos tópicos do Informe Diário'], relatorio: [vRelatorio, 'Informe montado com as fichas e o Registro do dia'], conexao: [vConexao, 'Só o administrador vê esta aba'] };
 const BOTOES = { '': '<button type="button" data-atualiza>Atualizar agora</button><button type="button" class="sec" data-csv>Exportar CSV</button>', equipe: '<a class="botao" href="#/operacao/registro">Preencher registro do dia</a>',
   registro: '<button type="button" data-salva="1">Salvar e concluir</button><button type="button" class="sec" data-salva="">Salvar rascunho</button>', relatorio: '<button type="button" data-pdf>Imprimir / Salvar PDF</button>' };
 
@@ -416,6 +483,8 @@ async function telaOperacao(c, aba = '') {
   };
   const acoes = {
     k: (d) => { E.f[d.k] = String(E.f[d.k]) === d.v ? '' : d.v; desenhar(); },
+    ver: (d) => { E.verIdade = d.ver; desenhar(); },
+    cruza: (d) => { const [lo, h] = d.cruza.split('|'), igual = E.f.local === lo && String(E.f.hora) === h; E.f.local = igual ? '' : lo; E.f.hora = igual ? '' : h; desenhar(); },
     st: (d) => { E.f.gravidade = E.f.gravidade === d.st ? '' : d.st; desenhar(); },
     tira: (d) => { E.f[d.tira] = ''; desenhar(); },
     limpa: () => { E.f = novoFiltro(); desenhar(); },
@@ -430,10 +499,19 @@ async function telaOperacao(c, aba = '') {
     maisprev: () => { E.rasc[E.regDia].previstas.push({ ida: '', partida: '', n: '' }); E.sujo.add(E.regDia); desenhar(); },
     tiraprev: (d) => { E.rasc[E.regDia].previstas.splice(d.tiraprev, 1); E.sujo.add(E.regDia); desenhar(); },
     copia: () => { E.rasc[E.regDia].efetivo = { ...M.regs[addDias(E.regDia, -1)].efetivo }; E.sujo.add(E.regDia); desenhar(); aviso('Efetivo copiado. Confira e salve.'); },
+    tirafoto: () => { E.foto = null; desenhar(); },
+    apagapapel: async (d) => { if (!confirm(`Apagar a ficha em papel de ID ${d.num}?`)) return; await D.opApagarPapel(M.op.id, d.apagapapel); await recarregar(); aviso('Ficha apagada.'); },
+    salvapapel: async () => {
+      const f = E.papel, falta = [['id', 'ID'], ['data', 'data'], ['hora', 'hora'], ['relancamento', 'lançamento anterior'], ['unidade', 'unidade'], ['local', 'local'], ['sexo', 'sexo'], ['tipo_vitima', 'tipo de vítima'], ['tipo_ocorrencia', 'tipo de ocorrência'], ['gravidade', 'gravidade'], ['acidente_trabalho', 'acidente de trabalho'], ['recusa', 'recusa']].filter(([k]) => f[k] === '').map((x) => x[1]);
+      if (falta.length) throw new Error('Falta preencher: ' + falta.join(', ') + '.');
+      await D.opFichaPapel(M.op.id, { id_atendimento: f.id, relancamento: f.relancamento === '1', coletado_em: `${f.data}T${f.hora}:00`, unidade: f.unidade, local_num: Number(f.local), sexo: f.sexo, idade: f.idade === '' ? null : Number(f.idade), tipo_vitima: f.tipo_vitima,
+        tipo_ocorrencia: f.tipo_ocorrencia, gravidade: f.gravidade, acidente_trabalho: f.acidente_trabalho === '1', hipotese: f.hipotese || null, recusa: f.recusa === '1', completa: true });
+      E.papel = fichaVazia(); E.foto = null; await recarregar(); scrollTo(0, 0); aviso('Ficha salva. Ela já está no painel.');
+    },
     salva: (d) => salvar(!!d.salva),
     lerapi: lerAPI,
     desliga: async () => { if (!confirm('Desligar a leitura automática do REDCap?')) return; await D.opEditar(M.op.id, { api_ativa: false }); await recarregar(); },
-    zerar: async () => { if (!confirm(`Apagar do sistema as ${M.limpo.todas.length} fichas e as decisões de conferência? No REDCap nada muda. Faça isso só com fichas de teste, antes da operação começar.`)) return; await D.opSincronizar(M.op.id, [], true); E.f = novoFiltro(); await recarregar(); aviso('Fichas apagadas do sistema.'); },
+    zerar: async () => { if (!confirm(`Apagar do sistema as ${M.limpo.todas.length} fichas e as decisões de conferência? No REDCap nada muda. Faça isso só com fichas de teste, antes da operação começar.`)) return; await D.opSincronizar(M.op.id, [], true); if (M.limpo.todas.some((x) => x.papel)) await D.opApagarPapel(M.op.id); E.f = novoFiltro(); await recarregar(); aviso('Fichas apagadas do sistema.'); },
     daacesso: async () => { await D.opDarAcesso(M.op.id, $('[data-novo]', corpo).value); await recarregar(); aviso('Pessoa incluída na operação.'); },
     tiraacesso: async (d) => { await D.opTirarAcesso(M.op.id, d.tiraacesso); await recarregar(); aviso('Acesso retirado.'); },
     editaop: async () => {
@@ -460,15 +538,18 @@ async function telaOperacao(c, aba = '') {
     else if ('num' in d) { r[d.num] = inteiro(t.value); mudou(); }
     else if ('texto' in d) { r.textos[d.texto] = t.value; mudou(); }
     else if ('prev' in d) { r.previstas[d.prev][d.c] = t.value; mudou(); }
+    else if ('pp' in d) { E.papel[d.pp] = t.value; if (d.pp === 'nasc' || d.pp === 'data') { const i = R.idadeEm(E.papel.nasc, E.papel.data || M.ref); if (i != null) { E.papel.idade = String(i); $('#pp-idade', corpo).value = i; } } }
     else if ('relnum' in d) { E.relNum = t.value; paginar(M, corpo); }
     else if ('rellocal' in d) { E.relLocal = t.value; paginar(M, corpo); }
   };
   c.onchange = tentar(async (e) => {
     const t = e.target, d = t.dataset;
-    if ('dia' in d) { E.dia = t.value; desenhar(); }
+    if ('de' in d || 'ate' in d) { const a = $('[data-de]', corpo).value, b = $('[data-ate]', corpo).value; E.f.intervalo = a === '' && b === '' ? '' : `${a}-${b}`; E.f.idade = ''; desenhar(); }
+    else if ('dia' in d) { E.dia = t.value; desenhar(); }
     else if ('regdia' in d) { E.regDia = t.value; desenhar(); }
     else if ('reldia' in d) { E.relDia = t.value; E.relNum = null; desenhar(); }
     else if (t.closest('.rel-blocos')) { t.checked ? E.blocos.add(t.value) : E.blocos.delete(t.value); paginar(M, corpo); }
+    else if ('foto' in d && t.files[0]) { const lt = new FileReader(); lt.onload = () => { const im = new Image(); im.onload = () => { E.foto = lt.result; desenhar(); }; im.onerror = () => aviso('O navegador não abre esse tipo de foto. Use JPG ou PNG.', true); im.src = lt.result; }; lt.readAsDataURL(t.files[0]); }
     else if ('arquivo' in d && t.files[0]) {
       const arq = t.files[0]; t.value = '';
       if (arq.size > 30 * 1024 * 1024) throw new Error('Arquivo maior que 30 MB');
@@ -481,6 +562,6 @@ async function telaOperacao(c, aba = '') {
     }
   });
 }
-addEventListener('beforeunload', (e) => { if (S.me && E && E.usuario === S.me.id && E.sujo.size) e.preventDefault(); });
+addEventListener('beforeunload', (e) => { if (S.me && E && E.usuario === S.me.id && (E.sujo.size || (E.papel && Object.values(E.papel).some((v) => v !== '')))) e.preventDefault(); });
 window.telaOperacao = telaOperacao;
 })();

@@ -263,7 +263,7 @@ const temOperacao = () => S.me.perfil === 'admin' || (S.operacoes || []).length 
 const SECOES = () => [
   ['#/painel', [['#/painel', 'Visão geral'], ...(ehGestor() ? [['#/relatorio', 'Gerar relatório']] : [])]],
   ['#/eventos', [['#/eventos', 'Eventos'], ...(podeMissoes() ? [['#/eventos/criterios', 'Fontes e critérios']] : [])]],
-  ...(temOperacao() ? [['#/operacao', [['#/operacao', 'Atendimentos'], ['#/operacao/qualidade', 'Qualidade dos dados'], ['#/operacao/equipe', 'Equipe em campo'], ['#/operacao/registro', 'Registro do dia'],
+  ...(temOperacao() ? [['#/operacao', [['#/operacao', 'Atendimentos'], ['#/operacao/qualidade', 'Qualidade dos dados'], ['#/operacao/equipe', 'Equipe em campo'], ['#/operacao/registro', 'Registro do dia'], ['#/operacao/papel', 'Fichas em papel'],
     ['#/operacao/relatorio', 'Relatório'], ...(S.me.perfil === 'admin' ? [['#/operacao/conexao', 'Conexão REDCap']] : [])]]] : []),
   ['#/agenda', [['#/agenda', 'Agenda FN-SUS']]],
   ['#/pautas', [['#/pautas', 'Pautas da Diretoria']]],
@@ -343,7 +343,7 @@ const ROTAS = [
   [/^#\/eventos\/criterios$/, telaCriterios],
   [/^#\/eventos\/(\d+)$/, telaEvento],
   [/^#\/operacao$/, (c) => telaOperacao(c)],
-  [/^#\/operacao\/(qualidade|equipe|registro|relatorio|conexao)$/, telaOperacao],
+  [/^#\/operacao\/(qualidade|equipe|papel|registro|relatorio|conexao)$/, telaOperacao],
   [/^#\/bases$/, telaBases],
   [/^#\/bases\/(\d+)$/, telaBase],
   [/^#\/nucleos\/(\d+)$/, telaNucleo],
