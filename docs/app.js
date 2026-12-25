@@ -83,6 +83,8 @@ function campoHTML(c, v) {
     if (val !== '' && val != null && !ops.some((o) => String(o.value) === String(val))) ops.push({ value: val, label: String(val) });
     input = `<select name="${c.nome}" ${req}>${c.vazio !== false ? `<option value="">${esc(c.vazio || '—')}</option>` : ''}${
       ops.map((o) => `<option value="${esc(o.value)}" ${String(o.value) === String(val) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+  } else if (c.tipo === 'login') {
+    input = caixaLogin(c.nome, loginDoEmail(val), req);
   } else if (c.tipo === 'lista') {
     input = `<input name="${c.nome}" list="dl-${c.nome}" value="${esc(val)}" ${req} autocomplete="off"><datalist id="dl-${c.nome}">${
       (c.sugestoes || []).map((o) => `<option value="${esc(o)}">`).join('')}</datalist>`;
@@ -103,6 +105,9 @@ function campoHTML(c, v) {
   }
   return `<div class="campo ${c.largo ? 'largo' : ''}"><label>${esc(c.rotulo)}${c.obrigatorio ? ' *' : ''}</label>${input}${c.ajuda ? `<small class="sub">${esc(c.ajuda)}</small>` : ''}</div>`;
 }
+// Campo de login: mostra o @saude.gov.br no fim; some quando a pessoa digita um e-mail inteiro
+const caixaLogin = (nome, val = '', req = 'required', extra = '') => `<div class="cx-login ${String(val).includes('@') ? 'inteiro' : ''}"><input name="${nome}" value="${esc(val)}" ${req} ${extra} type="text" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120" placeholder="nome.sobrenome"><span aria-hidden="true">@${DOMINIO}</span></div>`;
+document.addEventListener('input', (e) => { const cx = e.target.closest && e.target.closest('.cx-login'); if (cx) cx.classList.toggle('inteiro', e.target.value.includes('@')); });
 const chipHTML = (v) => `<span class="chip" data-v="${esc(v)}">${esc(v)}<button type="button" class="x" title="Remover">×</button></span>`;
 function ligarPessoas(caixa) {
   $$('[data-pessoas]', caixa).forEach((box) => {
@@ -175,8 +180,8 @@ function telaLogin(modo = 'entrar') {
   const primeiro = modo === 'primeiro';
   $('#app').innerHTML = `<div class="login"><form>
     <div class="marca"><img src="img/fnsus-logo.png" alt="Força Nacional do SUS"></div><p>${primeiro ? 'Primeiro acesso: crie sua senha' : 'Sistema Gerencial — acesso restrito'}</p>
-    ${primeiro ? '<div class="destaque" style="margin-top:0">Use o e-mail que a coordenação cadastrou para você.</div>' : ''}
-    <div class="campo"><label>E-mail</label><input name="email" type="email" autocomplete="username" required></div>
+    ${primeiro ? '<div class="destaque" style="margin-top:0">Seu login é a parte do e-mail institucional antes do @. Exemplo: maria.silva</div>' : ''}
+    <div class="campo"><label for="lg-login">Login</label>${caixaLogin('email', '', 'required', 'id="lg-login" autocomplete="username"')}</div>
     ${primeiro ? '<div class="campo"><label>Código do convite</label><input name="codigo" required maxlength="6" autocomplete="off" style="text-transform:uppercase;letter-spacing:.2em;font-family:monospace"><small class="sub">6 caracteres, enviados por quem liberou o seu acesso</small></div>' : ''}
     <div class="campo"><label>${primeiro ? 'Crie uma senha' : 'Senha'}</label><input name="senha" type="password" autocomplete="${primeiro ? 'new-password' : 'current-password'}" required>
       ${primeiro ? '<small class="sub">Mínimo 8 caracteres, com letras e números</small>' : ''}</div>
@@ -201,7 +206,7 @@ function telaLogin(modo = 'entrar') {
         if (s !== f.conf.value) throw new Error('As senhas não conferem');
         if (s.length < 8 || !/\d/.test(s) || !/[a-zA-Z]/.test(s)) throw new Error('A senha deve ter ao menos 8 caracteres, com letras e números');
         const r = await D.primeiroAcesso(f.email.value, s, f.codigo.value);
-        if (!r.sessao) { janela('<h2>Conta criada</h2><p>Abra o e-mail de confirmação que enviamos e clique no link. Depois, entre com seu e-mail e senha.</p>'); telaLogin(); return; }
+        if (!r.sessao) { janela('<h2>Conta criada</h2><p>Abra o e-mail de confirmação que enviamos e clique no link. Depois, entre com seu login e senha.</p>'); telaLogin(); return; }
       } else {
         await D.entrar(f.email.value, f.senha.value);
       }
@@ -1248,44 +1253,47 @@ function perfisPermitidos() {
 async function camposUsuario(novo) {
   const profs = await D.profissionais();
   return [
-    ...(novo ? [{ nome: 'email', rotulo: 'E-mail da pessoa', tipo: 'email', obrigatorio: true, largo: true, ajuda: 'Ela usará este e-mail para criar a senha no primeiro acesso' }] : []),
+    ...(novo ? [{ nome: 'email', rotulo: 'Login (e-mail institucional)', tipo: 'login', obrigatorio: true, largo: true, ajuda: 'Digite só a parte antes do @. Se a pessoa for de outro órgão, digite o e-mail inteiro.' }] : []),
     { nome: 'nome', rotulo: 'Nome', obrigatorio: true },
-    { nome: 'perfil', rotulo: 'Nível de acesso', tipo: 'select', obrigatorio: true, vazio: false, opcoes: perfisPermitidos().map((p) => ({ value: p, label: ROTULOS.perfil[p] })) },
+    { nome: 'perfil', rotulo: 'Nível de acesso', tipo: 'select', obrigatorio: true, vazio: false, largo: true, ajuda: 'Administrador: tudo. Diretor(a): todas as unidades. Coordenador(a): a própria unidade. Profissional: suas atividades, escalas e férias.', opcoes: perfisPermitidos().map((p) => ({ value: p, label: ROTULOS.perfil[p] })) },
     ...(S.me.perfil !== 'coordenador' ? [{ nome: 'unidade_id', rotulo: 'Unidade', tipo: 'select', opcoes: optUnidades() }] : []),
     { nome: 'profissional_id', rotulo: 'Vincular ao cadastro de RH', tipo: 'select', vazio: 'Sem vínculo', opcoes: profs.map((p) => ({ value: p.id, label: p.nome })) },
     ...(!novo ? [{ nome: 'ativo', rotulo: 'Situação do acesso', tipo: 'select', vazio: false, opcoes: [{ value: 1, label: 'Ativo' }, { value: 0, label: 'Bloqueado' }] }] : []),
   ];
 }
+const confirmaLogin = (v) => { const e = emailDoLogin(v); if (!ehInstitucional(e) && !confirm(`${e} não é um e-mail institucional (.gov.br). Usar assim mesmo?`)) throw new Error('Digite o e-mail institucional.'); return e; };
+const loginHTML = (e) => `<b>${esc(loginDoEmail(e))}</b>${ehInstitucional(e) ? '' : ' ' + etq('afastado', 'E-mail pessoal')}`;
 const enderecoSite = () => location.origin + location.pathname;
 function mostrarConvite(c) {
-  janela(`<h2>Acesso liberado</h2><p>Envie à pessoa as instruções abaixo (de preferência por um canal diferente do e-mail, como mensagem no celular):</p>
+  janela(`<h2>Acesso liberado</h2><p>Envie à pessoa as instruções abaixo (pelo e-mail institucional ou por outro canal de trabalho):</p>
     <div class="destaque">1. Acesse <b>${esc(enderecoSite())}</b><br>2. Clique em <b>"Primeiro acesso? Crie sua senha"</b><br>
-    3. Use o e-mail <b>${esc(c.email)}</b><br>4. Código do convite: <b style="font-family:monospace;font-size:1.15rem;letter-spacing:.15em">${esc(c.codigo || '—')}</b></div>
-    <p class="sub">Sem o código ninguém consegue criar a conta, mesmo sabendo o e-mail. O código vale até ${dataHoraBR(c.validade)}; depois disso use "Novo código".</p>`);
+    3. Seu login: <b>${esc(loginDoEmail(c.email))}</b><br>4. Código do convite: <b style="font-family:monospace;font-size:1.15rem;letter-spacing:.15em">${esc(c.codigo || '—')}</b></div>
+    <p class="sub">Sem o código ninguém consegue criar a conta, mesmo sabendo o login. O código vale até ${dataHoraBR(c.validade)}; depois disso use "Novo código".</p>`);
 }
 function mostrarSenha(u, senha) {
   janela(`<h2>Senha provisória gerada</h2><p>Repasse ao usuário por canal seguro. Ele deverá trocá-la ao entrar.</p>
-    <div class="destaque">Endereço: <b>${esc(enderecoSite())}</b><br>E-mail: <b>${esc(u.email)}</b><br>
+    <div class="destaque">Endereço: <b>${esc(enderecoSite())}</b><br>Login: <b>${esc(loginDoEmail(u.email))}</b><br>
     Senha provisória: <b style="font-family:monospace;font-size:1.1rem">${esc(senha)}</b></div>`);
 }
 async function criarUsuario(valores = {}) {
+  valores = { perfil: 'profissional', ...valores };
   if (S.me.perfil === 'coordenador') valores.unidade_id = S.me.unidade_id;
-  const r = await formulario('Liberar acesso', await camposUsuario(true), valores, { botao: 'Liberar acesso', enviar: (d) => D.convidar(d) });
+  const r = await formulario('Liberar acesso', await camposUsuario(true), valores, { botao: 'Liberar acesso', enviar: async (d) => D.convidar({ ...d, email: confirmaLogin(d.email) }) });
   if (r) { S.usuarios = null; mostrarConvite(r); if (location.hash.startsWith('#/usuarios')) navegar(); }
 }
 async function telaUsuarios(c) {
   const [lista, convites] = await Promise.all([D.usuarios(), D.convites()]);
-  c.innerHTML = `<div class="topo"><div><h1>Usuários e acessos</h1><p class="sub">Níveis: <b>Administrador</b> (tudo, inclusive unidades) · <b>Diretor(a)</b> (visão e gestão de todas as unidades) · <b>Coordenador(a)</b> (gestão da própria unidade) · <b>Profissional</b> (suas tarefas, escalas e férias).</p></div>
+  c.innerHTML = `<div class="topo topo-op"><div><h1>Usuários e acessos</h1><p class="sub">Libere acessos e troque o login de quem usa e-mail pessoal.</p></div>
     <div class="acoes"><button data-novo>+ Liberar acesso</button></div></div>
   ${convites.length ? `<div class="cartao"><h2>Convites pendentes (a pessoa ainda não criou a senha)</h2><div class="tabela-wrap"><table>
-    <thead><tr><th>E-mail</th><th>Nome</th><th>Nível</th><th>Unidade</th><th>Código vale até</th><th></th></tr></thead>
-    <tbody>${convites.map((v) => `<tr><td>${esc(v.email)}</td><td>${esc(v.nome)}</td><td>${esc(ROTULOS.perfil[v.perfil])}</td>
+    <thead><tr><th>Login</th><th>Nome</th><th>Nível</th><th>Unidade</th><th>Código vale até</th><th></th></tr></thead>
+    <tbody>${convites.map((v) => `<tr><td>${loginHTML(v.email)}</td><td>${esc(v.nome)}</td><td>${esc(ROTULOS.perfil[v.perfil])}</td>
       <td>${esc((S.unidades.find((x) => x.id === v.unidade_id) || {}).nome || '—')}</td><td>${new Date(v.validade) < new Date() ? etq('desligado', 'Vencido') : dataHoraBR(v.validade)}</td>
       <td><div class="acoes"><button class="sec peq" data-instr="${esc(v.email)}">Instruções</button><button class="sec peq" data-renovar="${esc(v.email)}">Novo código</button><button class="sec peq" data-cancelar-conv="${esc(v.email)}">Cancelar</button></div></td></tr>`).join('')}</tbody></table></div></div>` : ''}
-  <div class="tabela-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Nível</th><th>Unidade</th><th>Último acesso</th><th>Situação</th><th></th></tr></thead>
-  <tbody>${lista.map((u) => `<tr><td>${esc(u.nome)}</td><td>${esc(u.email)}</td><td>${esc(ROTULOS.perfil[u.perfil])}</td><td>${esc(u.unidade_nome || '—')}</td>
+  <div class="tabela-wrap"><table><thead><tr><th>Nome</th><th>Login</th><th>Nível</th><th>Unidade</th><th>Último acesso</th><th>Situação</th><th></th></tr></thead>
+  <tbody>${lista.map((u) => `<tr><td>${esc(u.nome)}</td><td>${loginHTML(u.email)}</td><td>${esc(ROTULOS.perfil[u.perfil])}</td><td>${esc(u.unidade_nome || '—')}</td>
     <td>${dataHoraBR(u.ultimo_acesso)}</td><td>${u.ativo ? etq('ativo', 'Ativo') : etq('desligado', 'Bloqueado')}${u.trocar_senha ? ' ' + etq('afastado', 'Senha provisória') : ''}</td>
-    <td>${perfisPermitidos().includes(u.perfil) && u.id !== S.me.id && (S.me.perfil !== 'coordenador' || u.unidade_id === S.me.unidade_id) ? `<div class="acoes"><button class="sec peq" data-editar="${u.id}">Editar</button><button class="sec peq" data-senha="${u.id}">Senha provisória</button></div>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+    <td><div class="acoes">${S.me.perfil === 'admin' ? `<button class="sec peq" data-login="${u.id}">Trocar login</button>` : ''}${perfisPermitidos().includes(u.perfil) && u.id !== S.me.id && (S.me.perfil !== 'coordenador' || u.unidade_id === S.me.unidade_id) ? `<button class="sec peq" data-editar="${u.id}">Editar</button><button class="sec peq" data-senha="${u.id}">Senha provisória</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`;
   $('[data-novo]', c).onclick = tentar(() => criarUsuario());
   $$('[data-instr]', c).forEach((b) => (b.onclick = () => mostrarConvite(convites.find((v) => v.email === b.dataset.instr))));
   $$('[data-renovar]', c).forEach((b) => (b.onclick = tentar(async () => {
@@ -1302,10 +1310,19 @@ async function telaUsuarios(c) {
   })));
   $$('[data-editar]', c).forEach((b) => (b.onclick = tentar(async () => {
     const u = lista.find((x) => x.id === b.dataset.editar);
-    const r = await formulario('Editar usuário: ' + u.email, await camposUsuario(false), { ...u, ativo: u.ativo ? 1 : 0 }, {
+    const r = await formulario('Editar usuário: ' + u.nome, await camposUsuario(false), { ...u, ativo: u.ativo ? 1 : 0 }, {
       enviar: (d) => D.editarUsuario(u.id, { ...d, unidade_id: S.me.perfil === 'coordenador' ? S.me.unidade_id : d.unidade_id }).then(() => true),
     });
     if (r) { S.usuarios = null; aviso('Usuário atualizado'); navegar(); }
+  })));
+  $$('[data-login]', c).forEach((b) => (b.onclick = tentar(async () => {
+    const u = lista.find((x) => x.id === b.dataset.login);
+    const novo = await formulario('Trocar login de ' + u.nome, [{ nome: 'email', rotulo: 'Novo login (e-mail institucional)', tipo: 'login', obrigatorio: true, largo: true, ajuda: 'Digite só a parte antes do @. Se a pessoa for de outro órgão, digite o e-mail inteiro.' }],
+      { email: ehInstitucional(u.email) ? u.email : '' }, { intro: `<p class="sub">Login atual: <b>${esc(loginDoEmail(u.email))}</b>. A senha, o histórico e as permissões continuam os mesmos.</p>`, botao: 'Trocar login', enviar: async (d) => D.trocarLogin(u.id, confirmaLogin(d.email)) });
+    if (!novo) return;
+    S.usuarios = null;
+    await navegar();
+    janela(`<h2>Login trocado</h2><p>Avise a pessoa. O login antigo deixou de funcionar.</p><div class="destaque">Novo login: <b>${esc(loginDoEmail(novo))}</b><br>Senha: <b>a mesma de antes</b></div>`);
   })));
   $$('[data-senha]', c).forEach((b) => (b.onclick = tentar(async () => {
     const u = lista.find((x) => x.id === b.dataset.senha);

@@ -1170,3 +1170,10 @@ body.escuro .aviso:not(.erro-aviso) { background: #e8eef8; color: #0f2557; }
 .op .ida { padding-top: 8px; padding-right: 14px; } .op .ida-num > * { display: flex; flex-wrap: wrap; align-items: baseline; align-content: space-between; column-gap: 6px; } .op .ida-num > * > span { flex: 0 0 100%; } .op .ida-num b { margin-right: 0; }
 .op .p21 .g-colunas.h { height: 250px; } .op .p21 .g-colunas.h .g-area { height: 100%; }
 .op .esc label { position: relative; } .op .esc input { inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+
+/* Login pelo e-mail institucional */
+.cx-login { display: flex; align-items: center; border: 1px solid var(--borda); border-radius: 12px; background: var(--card); overflow: hidden; }
+.cx-login:focus-within { border-color: var(--azul); box-shadow: 0 0 0 3px color-mix(in srgb, var(--azul) 18%, transparent); }
+.cx-login input, .cx-login input:focus { border: 0 !important; box-shadow: none !important; outline: 0; background: transparent; flex: 1; min-width: 0; border-radius: 0; }
+.cx-login span { padding: 0 14px 0 4px; color: var(--cinza); font-size: .92rem; white-space: nowrap; } .cx-login.inteiro span { display: none; }
+.login .cx-login { background: #fff; border-color: #d9e1ec; } .login .cx-login input { color: #16213a; } .login .cx-login span { color: #5d6b82; }

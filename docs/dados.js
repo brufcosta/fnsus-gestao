@@ -1,3 +1,10 @@
+// Login = parte do e-mail institucional antes do @. Outros e-mails são digitados inteiros.
+const DOMINIO = 'saude.gov.br';
+const emailDoLogin = (v) => { const t = String(v || '').trim().toLowerCase().replace(/@$/, ''); return t && !t.includes('@') ? `${t}@${DOMINIO}` : t; };
+const loginDoEmail = (e) => { const t = String(e || '').toLowerCase(); return t.endsWith('@' + DOMINIO) ? t.slice(0, -DOMINIO.length - 1) : t; };
+const ehInstitucional = (e) => /@([a-z0-9-]+\.)*gov\.br$/.test(String(e || '').toLowerCase());
+const EMAIL_OK = /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+
 // Camada de dados: traduz as operações da interface para o Supabase.
 // As permissões reais ficam no banco (Row Level Security em supabase/schema.sql).
 (function () {
@@ -23,8 +30,8 @@ class ErroApi extends Error {
 function traduzir(e) {
   const m = (e && (e.message || e.msg || e.error_description)) || String(e);
   if (/JWT expired|invalid JWT|not authenticated|Auth session missing/i.test(m)) return new ErroApi('Sessão expirada. Entre novamente.', 401);
-  if (/Invalid login credentials/i.test(m)) return new ErroApi('E-mail ou senha inválidos');
-  if (/Database error saving new user|sem convite|Código do convite|Convite vencido/i.test(m)) return new ErroApi('Não foi possível criar a conta. Confira o e-mail e o código do convite (o código vale 15 dias). Se precisar, peça um novo código à coordenação da sua unidade.');
+  if (/Invalid login credentials/i.test(m)) return new ErroApi('Login ou senha inválidos');
+  if (/Database error saving new user|sem convite|Código do convite|Convite vencido/i.test(m)) return new ErroApi('Não foi possível criar a conta. Confira o login e o código do convite (o código vale 15 dias). Se precisar, peça um novo código à coordenação da sua unidade.');
   if (/User already registered/i.test(m)) return new ErroApi('Este e-mail já tem conta. Use "Entrar" ou peça uma senha provisória à coordenação.');
   if (/Email not confirmed/i.test(m)) return new ErroApi('Confirme seu e-mail pelo link enviado antes de entrar.');
   if (/row-level security|permission denied/i.test(m)) return new ErroApi('Acesso negado para seu nível de acesso');
@@ -75,10 +82,10 @@ const D = {
   ErroApi,
 
   // ----- autenticação -----
-  async entrar(email, senha) { ok(await sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: senha })); },
+  async entrar(email, senha) { ok(await sb.auth.signInWithPassword({ email: emailDoLogin(email), password: senha })); },
   async sair() { await sb.auth.signOut(); EU = null; },
   async primeiroAcesso(email, senha, codigo) {
-    const r = ok(await sb.auth.signUp({ email: email.trim().toLowerCase(), password: senha,
+    const r = ok(await sb.auth.signUp({ email: emailDoLogin(email), password: senha,
       options: { data: { codigo: String(codigo || '').trim().toUpperCase() } } }));
     return { sessao: !!r.session };
   },
@@ -109,12 +116,12 @@ const D = {
   convites: async () => ok(await sb.from('convites').select('*').order('criado_em', { ascending: false })),
   async convidar(d) {
     const c = limpar(d, ['email', 'nome', 'perfil', 'unidade_id', 'profissional_id']);
-    c.email = String(c.email || '').trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) throw new ErroApi('E-mail inválido');
+    c.email = emailDoLogin(c.email);
+    if (!EMAIL_OK.test(c.email)) throw new ErroApi('Login inválido. Use só letras sem acento, números, ponto ou hífen. Exemplo: maria.silva');
     if (EU.perfil === 'coordenador') { c.unidade_id = EU.unidade_id; c.perfil = 'profissional'; }
     if (!c.unidade_id && !['admin', 'diretor'].includes(c.perfil)) throw new ErroApi('Informe a unidade');
     const ja = ok(await sb.from('v_usuarios').select('id').eq('email', c.email));
-    if (ja.length) throw new ErroApi('Já existe uma conta com este e-mail');
+    if (ja.length) throw new ErroApi('Já existe uma conta com este login');
     return ok(await sb.from('convites').insert(c).select().single());
   },
   renovarConvite: async (email) => ok(await sb.rpc('renovar_convite', { p_email: email })),
@@ -123,6 +130,13 @@ const D = {
     alvo: id, p_nome: d.nome, p_perfil: d.perfil, p_unidade: d.unidade_id ? Number(d.unidade_id) : null,
     p_profissional: d.profissional_id ? Number(d.profissional_id) : null, p_ativo: !!Number(d.ativo),
   })),
+  async trocarLogin(id, login) {
+    const e = emailDoLogin(login);
+    if (!EMAIL_OK.test(e)) throw new ErroApi('Login inválido. Use só letras sem acento, números, ponto ou hífen. Exemplo: maria.silva');
+    ok(await sb.rpc('trocar_login', { alvo: id, p_email: e }));
+    if (EU && EU.id === id) EU.email = e;
+    return e;
+  },
   redefinirSenha: async (id) => ok(await sb.rpc('redefinir_senha', { alvo: id })),
 
   // ----- painel -----
